@@ -30,6 +30,7 @@ async function createTicket(owner, overrides = {}) {
     description: overrides.description || "The laptop cannot connect to the office wireless network.",
     category: overrides.category || "Network",
     priority: overrides.priority || "Medium",
+    status: overrides.status || "Open",
     createdBy: owner._id,
   });
 }
@@ -37,7 +38,7 @@ async function createTicket(owner, overrides = {}) {
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create({ binary: { version: "7.0.24" } });
   await connectDatabase(mongo.getUri());
-}, 30000);
+}, 60000);
 
 beforeEach(async () => {
   await Promise.all(
@@ -52,7 +53,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await mongoose.disconnect();
-  await mongo.stop();
+  if (mongo) await mongo.stop();
 });
 
 describe("authentication", () => {
@@ -126,6 +127,51 @@ describe("ticket workflows", () => {
     expect(forbiddenRead.status).toBe(404);
     expect(userList.body.data.tickets).toHaveLength(1);
     expect(adminList.body.meta.total).toBe(1);
+  });
+
+  it("calculates user summaries and admin dashboard metrics from database records", async () => {
+    const owner = await createUser();
+    await createTicket(owner);
+    await createTicket(owner, { title: "Access to design software", category: "Software", status: "Resolved" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const summary = await request(app).get("/api/tickets/summary").set("Cookie", ownerCookie);
+    const dashboard = await request(app).get("/api/admin/dashboard").set("Cookie", adminCookie);
+
+    expect(summary.body.data).toMatchObject({ total: 2, open: 1, resolved: 1 });
+    expect(dashboard.body.data.summary).toMatchObject({ total: 2, open: 1, resolved: 1 });
+    expect(dashboard.body.data.categoryDistribution).toEqual(
+      expect.arrayContaining([
+        { name: "Network", value: 1 },
+        { name: "Software", value: 1 },
+      ]),
+    );
+  });
+
+  it("allows members to edit only their own open tickets", async () => {
+    const owner = await createUser();
+    const cookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const open = await createTicket(owner);
+    const resolved = await createTicket(owner, { title: "Previously resolved issue", status: "Resolved" });
+    const updated = await request(app)
+      .put(`/api/tickets/${open.id}`)
+      .set("Cookie", cookie)
+      .send({ title: "Updated office Wi-Fi issue" });
+    const denied = await request(app)
+      .put(`/api/tickets/${resolved.id}`)
+      .set("Cookie", cookie)
+      .send({ title: "Try to change a resolved ticket" });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.ticket.title).toBe("Updated office Wi-Fi issue");
+    expect(denied.status).toBe(409);
   });
 
   it("allows administrators to assign, resolve, and audit ticket changes", async () => {

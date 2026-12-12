@@ -1,4 +1,5 @@
 const { body, param, query } = require("express-validator");
+const mongoose = require("mongoose");
 const { categories, priorities, statuses } = require("../models/Ticket");
 
 const idRule = param("id").isMongoId().withMessage("Ticket ID is invalid");
@@ -43,6 +44,11 @@ const listRules = [
   query("status").optional().isIn(statuses).withMessage("Status filter is invalid"),
   query("category").optional().isIn(categories).withMessage("Category filter is invalid"),
   query("priority").optional().isIn(priorities).withMessage("Priority filter is invalid"),
+  query("search").optional().isLength({ max: 120 }).withMessage("Search cannot exceed 120 characters"),
+  query("sortBy").optional().isIn(["createdAt", "updatedAt", "ticketNumber", "title", "priority", "status"]).withMessage("Sort field is invalid"),
+  query("order").optional().isIn(["asc", "desc"]).withMessage("Sort order must be asc or desc"),
+  query("assignedTo").optional().custom((value) => value === "unassigned" || mongoose.isValidObjectId(value))
+    .withMessage("Assignee filter is invalid"),
 ];
 
 module.exports = { idRule, createTicketRules, updateTicketRules, statusRules, assignRules, commentRules, listRules };

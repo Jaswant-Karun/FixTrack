@@ -1,4 +1,3 @@
-const mongoose = require("mongoose");
 const User = require("../models/User");
 const { Ticket } = require("../models/Ticket");
 const Activity = require("../models/Activity");
@@ -65,9 +64,6 @@ async function listUsers(req, res) {
 }
 
 async function updateUserRole(req, res, next) {
-  if (!mongoose.isValidObjectId(req.params.id)) {
-    return next(Object.assign(new Error("User ID is invalid"), { statusCode: 422 }));
-  }
   if (!["USER", "ADMIN"].includes(req.body.role)) {
     return next(Object.assign(new Error("Role must be USER or ADMIN"), { statusCode: 422 }));
   }

@@ -1,15 +1,22 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import AppLayout from "./layouts/AppLayout";
 import { RequireAuth, RequireRole } from "./components/ProtectedRoutes";
 import { LoadingState } from "./components/ui";
-import LandingPage from "./pages/LandingPage";
-import { LoginPage, RegisterPage } from "./pages/AuthPages";
-import { UserDashboard, AdminDashboard } from "./pages/DashboardPages";
-import { TicketListPage, CreateTicketPage, TicketDetailPage } from "./pages/TicketPages";
-import { ProfilePage } from "./pages/ProfilePage";
-import { UserManagementPage, AnalyticsPage } from "./pages/AdminPages";
+
+const LandingPage = lazy(() => import("./pages/LandingPage"));
+const LoginPage = lazy(() => import("./pages/AuthPages").then((module) => ({ default: module.LoginPage })));
+const RegisterPage = lazy(() => import("./pages/AuthPages").then((module) => ({ default: module.RegisterPage })));
+const UserDashboard = lazy(() => import("./pages/DashboardPages").then((module) => ({ default: module.UserDashboard })));
+const AdminDashboard = lazy(() => import("./pages/DashboardPages").then((module) => ({ default: module.AdminDashboard })));
+const TicketListPage = lazy(() => import("./pages/TicketPages").then((module) => ({ default: module.TicketListPage })));
+const CreateTicketPage = lazy(() => import("./pages/TicketPages").then((module) => ({ default: module.CreateTicketPage })));
+const TicketDetailPage = lazy(() => import("./pages/TicketPages").then((module) => ({ default: module.TicketDetailPage })));
+const ProfilePage = lazy(() => import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage })));
+const UserManagementPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.UserManagementPage })));
+const AnalyticsPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.AnalyticsPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -52,7 +59,9 @@ export default function App() {
     <AuthProvider>
       <ToastProvider>
         <BrowserRouter>
-          <AppRoutes />
+          <Suspense fallback={<LoadingState />}>
+            <AppRoutes />
+          </Suspense>
         </BrowserRouter>
       </ToastProvider>
     </AuthProvider>

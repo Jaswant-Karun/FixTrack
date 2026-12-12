@@ -20,7 +20,7 @@ FixTrack is a full-stack issue and service request management application. Membe
 
 - Client: React 18, Vite, React Router, Tailwind CSS, Axios, Lucide, Recharts.
 - Server: Node.js, Express, Mongoose, MongoDB, JWT, bcryptjs, express-validator.
-- Tests: Jest, Supertest, mongodb-memory-server, Vitest, React Testing Library.
+- Tests: Vitest, Supertest, mongodb-memory-server, React Testing Library.
 
 ## Architecture
 
@@ -127,7 +127,7 @@ npm test
 npm run build
 ```
 
-The backend tests use an ephemeral MongoDB server and cover authentication, duplicate registration, invalid input, ticket ownership, filtering, admin authorization, assignment, status transitions, comments, activity records, and cancellation retention. The frontend tests exercise successful and failed login behavior.
+The backend tests use an ephemeral MongoDB 7.0.24 server (downloaded by mongodb-memory-server on first run) and cover authentication, duplicate registration, invalid input, ticket ownership, filtering, admin authorization, assignment, status transitions, comments, activity records, and cancellation retention. The frontend tests exercise successful and failed login behavior.
 
 ## Screenshots and demo
 

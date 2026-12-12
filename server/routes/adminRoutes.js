@@ -1,5 +1,5 @@
 const express = require("express");
-const { body, param } = require("express-validator");
+const { body, param, query } = require("express-validator");
 const adminController = require("../controllers/adminController");
 const { authenticate, requireRole } = require("../middleware/auth");
 const validate = require("../middleware/validate");
@@ -10,7 +10,15 @@ router.use(authenticate, requireRole("ADMIN"));
 
 router.get("/dashboard", asyncHandler(adminController.dashboard));
 router.get("/analytics", asyncHandler(adminController.analytics));
-router.get("/users", asyncHandler(adminController.listUsers));
+router.get(
+  "/users",
+  query("page").optional().isInt({ min: 1 }).withMessage("Page must be a positive integer"),
+  query("limit").optional().isInt({ min: 1, max: 100 }).withMessage("Limit must be between 1 and 100"),
+  query("role").optional().isIn(["USER", "ADMIN"]).withMessage("Role filter is invalid"),
+  query("search").optional().isLength({ max: 120 }).withMessage("Search cannot exceed 120 characters"),
+  validate,
+  asyncHandler(adminController.listUsers),
+);
 router.patch(
   "/users/:id/role",
   param("id").isMongoId().withMessage("User ID is invalid"),
