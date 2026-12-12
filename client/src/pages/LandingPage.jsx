@@ -86,7 +86,7 @@ export default function LandingPage() {
                   <p className="text-sm font-semibold text-navy-950">Your service overview</p>
                   <p className="mt-1 text-xs text-slate-500">A simple view of every request</p>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Live updates</span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Example preview</span>
               </div>
               <div className="grid grid-cols-3 gap-3 py-5">
                 {[
