@@ -1,0 +1,114 @@
+import { LoaderCircle, Search } from "lucide-react";
+
+export function Button({ children, variant = "primary", className = "", type = "button", loading = false, ...props }) {
+  const styles = {
+    primary: "bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-500",
+    secondary: "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:ring-brand-500",
+    danger: "bg-red-600 text-white hover:bg-red-700 focus:ring-red-500",
+    ghost: "text-slate-600 hover:bg-slate-100 focus:ring-brand-500",
+  };
+  return (
+    <button
+      type={type}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${styles[variant]} ${className}`}
+      {...props}
+    >
+      {loading && <LoaderCircle className="h-4 w-4 animate-spin" />}
+      {children}
+    </button>
+  );
+}
+
+export function Card({ children, className = "" }) {
+  return <section className={`rounded-xl border border-slate-200 bg-white shadow-card ${className}`}>{children}</section>;
+}
+
+export function Field({ label, className = "", ...props }) {
+  const { as, inputClassName = "", ...fieldProps } = props;
+  return (
+    <label className={`block ${className}`}>
+      <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
+      {as === "textarea" ? (
+        <textarea
+          {...fieldProps}
+          className={`min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${inputClassName}`}
+        />
+      ) : as === "select" ? (
+        <select
+          {...fieldProps}
+          className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${inputClassName}`}
+        />
+      ) : (
+        <input
+          {...fieldProps}
+          className={`w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${inputClassName}`}
+        />
+      )}
+    </label>
+  );
+}
+
+export function StatusBadge({ status }) {
+  const colors = {
+    Open: "bg-blue-50 text-blue-700",
+    "In Progress": "bg-amber-50 text-amber-700",
+    Resolved: "bg-emerald-50 text-emerald-700",
+    Closed: "bg-slate-100 text-slate-600",
+    Cancelled: "bg-red-50 text-red-700",
+  };
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${colors[status] || colors.Open}`}>{status}</span>;
+}
+
+export function PriorityBadge({ priority }) {
+  const colors = {
+    Low: "bg-slate-100 text-slate-600",
+    Medium: "bg-blue-50 text-blue-700",
+    High: "bg-orange-50 text-orange-700",
+    Critical: "bg-red-50 text-red-700",
+  };
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${colors[priority] || colors.Medium}`}>{priority}</span>;
+}
+
+export function LoadingState({ label = "Loading..." }) {
+  return (
+    <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-500" role="status">
+      <LoaderCircle className="h-5 w-5 animate-spin text-brand-600" />
+      {label}
+    </div>
+  );
+}
+
+export function EmptyState({ title, description, action }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-14 text-center">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+        <Search className="h-5 w-5" />
+      </div>
+      <h3 className="font-semibold text-navy-950">{title}</h3>
+      <p className="mt-1 max-w-md text-sm text-slate-500">{description}</p>
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+
+export function PageHeader({ eyebrow, title, description, action }) {
+  return (
+    <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        {eyebrow && <p className="mb-1 text-xs font-bold uppercase tracking-[0.15em] text-brand-600">{eyebrow}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">{title}</h1>
+        {description && <p className="mt-2 max-w-2xl text-sm text-slate-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function formatDate(value) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
+}
+
+export function errorText(error) {
+  return error.response?.data?.error?.message || "We couldn't load this information. Please try again.";
+}
