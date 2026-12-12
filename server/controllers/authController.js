@@ -1,0 +1,58 @@
+const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const { sendSuccess } = require("../utils/responses");
+
+function createToken(userId) {
+  if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is not configured");
+  return jwt.sign({ sub: userId.toString() }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "1d",
+  });
+}
+
+function setSessionCookie(res, token) {
+  res.cookie("fixtrack_token", token, {
+    httpOnly: true,
+    secure: process.env.COOKIE_SECURE === "true",
+    sameSite: "lax",
+    maxAge: 24 * 60 * 60 * 1000,
+    path: "/",
+  });
+}
+
+async function register(req, res) {
+  const { name, email, password } = req.body;
+  const user = await User.create({ name, email, password });
+  setSessionCookie(res, createToken(user._id));
+  return sendSuccess(res, { user }, 201);
+}
+
+async function login(req, res, next) {
+  const user = await User.findOne({ email: req.body.email }).select("+password");
+  if (!user || !(await user.comparePassword(req.body.password))) {
+    return next(Object.assign(new Error("Email or password is incorrect"), { statusCode: 401 }));
+  }
+  setSessionCookie(res, createToken(user._id));
+  return sendSuccess(res, { user });
+}
+
+function logout(_req, res) {
+  res.clearCookie("fixtrack_token", { httpOnly: true, sameSite: "lax", path: "/" });
+  return sendSuccess(res, { message: "You have been signed out" });
+}
+
+function getCurrentUser(req, res) {
+  return sendSuccess(res, { user: req.user });
+}
+
+async function updateProfile(req, res) {
+  const updates = {};
+  if (req.body.name !== undefined) updates.name = req.body.name;
+  if (req.body.email !== undefined) updates.email = req.body.email;
+  const user = await User.findByIdAndUpdate(req.user._id, updates, {
+    new: true,
+    runValidators: true,
+  });
+  return sendSuccess(res, { user });
+}
+
+module.exports = { register, login, logout, getCurrentUser, updateProfile };
