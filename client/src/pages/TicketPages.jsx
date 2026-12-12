@@ -15,7 +15,7 @@ const statuses = ["Open", "In Progress", "Resolved", "Closed", "Cancelled"];
 export function TicketListPage({ admin = false }) {
   const [tickets, setTickets] = useState([]);
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
-  const [filters, setFilters] = useState({ status: "", category: "", priority: "", search: "" });
+  const [filters, setFilters] = useState({ status: "", category: "", priority: "", search: "", sortBy: "updatedAt", order: "desc" });
   const [searchValue, setSearchValue] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -62,7 +62,7 @@ export function TicketListPage({ admin = false }) {
             <Field label="Search tickets" name="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Title or ticket number" className="flex-1" />
             <Button type="submit" className="mt-[1.65rem]">Search</Button>
           </form>
-          <div className="grid gap-3 sm:grid-cols-3 lg:w-[min(36rem,60%)]">
+          <div className="grid gap-3 sm:grid-cols-2 lg:w-[min(45rem,68%)] xl:grid-cols-5">
             <Field as="select" label="Status" value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
               <option value="">All statuses</option>
               {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
@@ -74,6 +74,16 @@ export function TicketListPage({ admin = false }) {
             <Field as="select" label="Priority" value={filters.priority} onChange={(event) => updateFilter("priority", event.target.value)}>
               <option value="">All priorities</option>
               {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+            </Field>
+            <Field as="select" label="Sort by" value={filters.sortBy} onChange={(event) => updateFilter("sortBy", event.target.value)}>
+              <option value="updatedAt">Last updated</option>
+              <option value="createdAt">Date created</option>
+              <option value="title">Title</option>
+              <option value="priority">Priority</option>
+            </Field>
+            <Field as="select" label="Order" value={filters.order} onChange={(event) => updateFilter("order", event.target.value)}>
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
             </Field>
           </div>
         </div>
@@ -114,7 +124,7 @@ export function CreateTicketPage() {
     <>
       <PageHeader eyebrow="New request" title="Tell us what needs attention" description="Share a few details so the support team can get to work." />
       <Card className="max-w-3xl p-5 sm:p-7">
-        <TicketForm onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
+        <TicketForm allowPriority onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
       </Card>
     </>
   );
@@ -287,7 +297,7 @@ export function TicketDetailPage({ admin = false }) {
                 <Field as="select" label="Update status" value={ticket.status} onChange={(event) => updateStatus(event.target.value)}>
                   {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
                 </Field>
-                {ticket.status === "Open" && (
+                {!["Closed", "Cancelled"].includes(ticket.status) && (
                   <Field as="select" label="Assign to administrator" value={ticket.assignedTo?._id || ""} onChange={(event) => assign(event.target.value)}>
                     <option value="">Unassigned</option>
                     {admins.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}

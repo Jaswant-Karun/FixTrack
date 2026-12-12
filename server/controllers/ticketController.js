@@ -121,6 +121,7 @@ async function updateTicket(req, res) {
   const fields = ["title", "description", "category"];
   if (isAdmin) fields.push("priority", "resolutionDetails");
   const previousPriority = ticket.priority;
+  const previousResolution = ticket.resolutionDetails;
   const previousDetails = {
     title: ticket.title,
     description: ticket.description,
@@ -137,6 +138,15 @@ async function updateTicket(req, res) {
       action: "priority_changed",
       previousValue: previousPriority,
       newValue: ticket.priority,
+    });
+  }
+  if (ticket.resolutionDetails !== previousResolution) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "resolved",
+      previousValue: previousResolution || "No resolution recorded",
+      newValue: ticket.resolutionDetails || "Resolution cleared",
     });
   }
   const detailsChanged = ["title", "description", "category"].some(
@@ -213,13 +223,15 @@ async function assignTicket(req, res) {
   const ticket = await Ticket.findById(req.params.id);
   if (!ticket) throw httpError("Ticket not found", 404);
   const assignedTo = req.body.assignedTo || null;
+  const previousAssignee = ticket.assignedTo ? await User.findById(ticket.assignedTo) : null;
+  let assignee = null;
   if (assignedTo) {
-    const assignee = await User.findOne({ _id: assignedTo, role: "ADMIN" });
+    assignee = await User.findOne({ _id: assignedTo, role: "ADMIN" });
     if (!assignee) throw httpError("Assignee must be an administrator", 422);
   }
-  const previousValue = ticket.assignedTo?.toString() || "";
+  const previousValue = previousAssignee?.name || "Unassigned";
   const newValue = assignedTo?.toString() || "";
-  if (previousValue === newValue) return sendSuccess(res, { ticket });
+  if ((ticket.assignedTo?.toString() || "") === newValue) return sendSuccess(res, { ticket });
   ticket.assignedTo = assignedTo;
   await ticket.save();
   await recordActivity({
@@ -227,7 +239,7 @@ async function assignTicket(req, res) {
     performedBy: req.user._id,
     action: "assigned",
     previousValue,
-    newValue,
+    newValue: assignee?.name || "Unassigned",
   });
   await ticket.populate("assignedTo", "name email");
   return sendSuccess(res, { ticket });

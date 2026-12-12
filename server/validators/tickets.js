@@ -27,6 +27,8 @@ const statusRules = [
 
 const assignRules = [
   idRule,
+  body().custom((_, { req }) => Object.prototype.hasOwnProperty.call(req.body, "assignedTo"))
+    .withMessage("Provide an assignee ID or null to unassign"),
   body("assignedTo").optional({ nullable: true }).isMongoId().withMessage("Assignee is invalid"),
 ];
 

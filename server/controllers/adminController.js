@@ -5,14 +5,14 @@ const Activity = require("../models/Activity");
 const { sendSuccess } = require("../utils/responses");
 
 async function dashboard(_req, res) {
-  const [total, byStatus, criticalTickets, byCategory, byAssignee, recentActivity] =
+  const [total, byStatus, criticalTickets, byCategory, byAssignee, unassigned, recentActivity] =
     await Promise.all([
       Ticket.countDocuments(),
       Ticket.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
       Ticket.countDocuments({ priority: "Critical", status: { $nin: ["Resolved", "Closed", "Cancelled"] } }),
       Ticket.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
       Ticket.aggregate([
-        { $match: { assignedTo: { $ne: null } } },
+        { $match: { assignedTo: { $ne: null }, status: { $in: ["Open", "In Progress"] } } },
         { $group: { _id: "$assignedTo", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 10 },
@@ -20,6 +20,7 @@ async function dashboard(_req, res) {
         { $unwind: "$user" },
         { $project: { _id: 0, user: { _id: "$user._id", name: "$user.name" }, count: 1 } },
       ]),
+      Ticket.countDocuments({ assignedTo: null, status: { $in: ["Open", "In Progress"] } }),
       Activity.find()
         .sort({ createdAt: -1 })
         .limit(10)
@@ -39,6 +40,7 @@ async function dashboard(_req, res) {
     statusDistribution: byStatus.map(({ _id, count }) => ({ name: _id, value: count })),
     categoryDistribution: byCategory.map(({ _id, count }) => ({ name: _id, value: count })),
     workload: byAssignee,
+    unassigned,
     recentActivity,
   });
 }

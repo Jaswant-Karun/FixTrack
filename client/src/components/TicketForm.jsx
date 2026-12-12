@@ -3,7 +3,7 @@ import { Button, Field } from "./ui";
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const priorities = ["Low", "Medium", "High", "Critical"];
 
-export default function TicketForm({ initial = {}, admin = false, onSubmit, submitting = false, submitLabel = "Save changes" }) {
+export default function TicketForm({ initial = {}, admin = false, allowPriority = false, onSubmit, submitting = false, submitLabel = "Save changes" }) {
   const submit = (event) => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
@@ -27,9 +27,11 @@ export default function TicketForm({ initial = {}, admin = false, onSubmit, subm
         <Field as="select" label="Category" name="category" defaultValue={initial.category || "Hardware"} required>
           {categories.map((category) => <option key={category} value={category}>{category}</option>)}
         </Field>
-        <Field as="select" label={admin ? "Priority" : "Requested priority"} name="priority" defaultValue={initial.priority || "Medium"}>
-          {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
-        </Field>
+        {(admin || allowPriority) && (
+          <Field as="select" label={admin ? "Priority" : "Requested priority"} name="priority" defaultValue={initial.priority || "Medium"}>
+            {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+          </Field>
+        )}
         {admin && (
           <Field as="textarea" label="Resolution details" name="resolutionDetails" defaultValue={initial.resolutionDetails || ""} maxLength={3000} placeholder="Resolution summary (optional)" />
         )}

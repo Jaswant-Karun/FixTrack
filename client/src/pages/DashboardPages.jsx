@@ -199,10 +199,16 @@ export function AdminDashboard() {
               </div>
             )) : <p className="py-6 text-sm text-slate-400">Activity will appear when requests change.</p>}
           </div>
-          {data.workload.length > 0 && (
+          {(data.workload.length > 0 || data.unassigned > 0) && (
             <div className="mt-6 border-t border-slate-100 pt-4">
               <h3 className="text-sm font-semibold text-slate-800">Assigned workload</h3>
               <div className="mt-3 space-y-2.5">
+                {data.unassigned > 0 && (
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="truncate text-slate-600">Unassigned active tickets</span>
+                    <span className="font-semibold text-navy-950">{data.unassigned}</span>
+                  </div>
+                )}
                 {data.workload.map((entry) => (
                   <div key={entry.user._id} className="flex justify-between gap-3 text-sm">
                     <span className="truncate text-slate-600">{entry.user.name}</span>
