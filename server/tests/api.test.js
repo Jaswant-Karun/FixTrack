@@ -35,9 +35,9 @@ async function createTicket(owner, overrides = {}) {
 }
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
+  mongo = await MongoMemoryServer.create({ binary: { version: "7.0.24" } });
   await connectDatabase(mongo.getUri());
-});
+}, 30000);
 
 beforeEach(async () => {
   await Promise.all(
