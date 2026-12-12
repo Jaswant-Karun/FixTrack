@@ -91,6 +91,31 @@ export function EmptyState({ title, description, action }) {
   );
 }
 
+export function ErrorState({ message, onRetry }) {
+  return (
+    <div className="rounded-xl border border-red-100 bg-red-50 px-5 py-5">
+      <p className="text-sm font-semibold text-red-800">Something went wrong</p>
+      <p className="mt-1 text-sm text-red-700">{message}</p>
+      {onRetry && <button onClick={onRetry} className="mt-3 text-sm font-semibold text-red-800 underline">Try again</button>}
+    </div>
+  );
+}
+
+export function ConfirmDialog({ title, description, confirmLabel = "Confirm", onConfirm, onCancel, loading = false }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" role="presentation">
+      <section role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+        <h2 id="confirm-title" className="text-lg font-semibold text-navy-950">{title}</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
+        <div className="mt-6 flex justify-end gap-3">
+          <Button variant="secondary" onClick={onCancel} disabled={loading}>Keep it</Button>
+          <Button variant="danger" onClick={onConfirm} loading={loading} disabled={loading}>{confirmLabel}</Button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function PageHeader({ eyebrow, title, description, action }) {
   return (
     <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

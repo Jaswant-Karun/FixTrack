@@ -1,0 +1,372 @@
+import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Clock3, MessageSquare, Pencil, Send, UserRound, X } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, LoadingState, PageHeader, PriorityBadge, StatusBadge, formatDate } from "../components/ui";
+import TicketForm from "../components/TicketForm";
+import TicketTable from "../components/TicketTable";
+import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import api, { getErrorMessage } from "../services/api";
+
+const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
+const priorities = ["Low", "Medium", "High", "Critical"];
+const statuses = ["Open", "In Progress", "Resolved", "Closed", "Cancelled"];
+
+export function TicketListPage({ admin = false }) {
+  const [tickets, setTickets] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
+  const [filters, setFilters] = useState({ status: "", category: "", priority: "", search: "" });
+  const [searchValue, setSearchValue] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async (page = 1, activeFilters = filters) => {
+    setLoading(true);
+    setError("");
+    try {
+      const { data } = await api.get("/tickets", {
+        params: { page, limit: 10, sortBy: "updatedAt", ...activeFilters },
+      });
+      setTickets(data.data.tickets);
+      setMeta(data.meta);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, [filters]);
+
+  useEffect(() => { load(1); }, [load]);
+
+  const updateFilter = (key, value) => {
+    const next = { ...filters, [key]: value };
+    setFilters(next);
+  };
+
+  const search = (event) => {
+    event.preventDefault();
+    updateFilter("search", searchValue.trim());
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={admin ? "Administration" : "Your workspace"}
+        title={admin ? "All tickets" : "My tickets"}
+        description={admin ? "Search, review, and manage requests across your organization." : "Review request status, updates, and support conversations."}
+        action={!admin && <Link to="/app/tickets/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"><span className="text-lg leading-none">+</span> New request</Link>}
+      />
+      <Card className="mb-4 p-4">
+        <div className="flex flex-col gap-3 lg:flex-row">
+          <form onSubmit={search} className="flex flex-1 gap-2">
+            <Field label="Search tickets" name="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Title or ticket number" className="flex-1" />
+            <Button type="submit" className="mt-[1.65rem]">Search</Button>
+          </form>
+          <div className="grid gap-3 sm:grid-cols-3 lg:w-[min(36rem,60%)]">
+            <Field as="select" label="Status" value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
+              <option value="">All statuses</option>
+              {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
+            </Field>
+            <Field as="select" label="Category" value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}>
+              <option value="">All categories</option>
+              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </Field>
+            <Field as="select" label="Priority" value={filters.priority} onChange={(event) => updateFilter("priority", event.target.value)}>
+              <option value="">All priorities</option>
+              {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+            </Field>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">{meta.total} {meta.total === 1 ? "ticket" : "tickets"} found</p>
+      </Card>
+      {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load(meta.page)} /></div>}
+      {loading ? <Card><LoadingState label="Loading tickets..." /></Card> : <TicketTable tickets={tickets} admin={admin} />}
+      <div className="mt-4 flex items-center justify-between">
+        <p className="text-xs text-slate-500">Page {meta.page} of {Math.max(1, meta.pages)}</p>
+        <div className="flex gap-2">
+          <Button variant="secondary" disabled={loading || meta.page <= 1} onClick={() => load(meta.page - 1)}><ArrowLeft className="h-4 w-4" /> Previous</Button>
+          <Button variant="secondary" disabled={loading || meta.page >= meta.pages} onClick={() => load(meta.page + 1)}>Next <ArrowRight className="h-4 w-4" /></Button>
+        </div>
+      </div>
+      <span className="sr-only" aria-live="polite">{loading ? "Loading" : `${tickets.length} tickets loaded`}</span>
+    </>
+  );
+}
+
+export function CreateTicketPage() {
+  const [submitting, setSubmitting] = useState(false);
+  const navigate = useNavigate();
+  const notify = useToast();
+  const submit = async (payload) => {
+    setSubmitting(true);
+    try {
+      const { data } = await api.post("/tickets", payload);
+      notify(`Request ${data.data.ticket.ticketNumber} created`);
+      navigate(`/app/tickets/${data.data.ticket._id}`);
+    } catch (error) {
+      notify(getErrorMessage(error), "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader eyebrow="New request" title="Tell us what needs attention" description="Share a few details so the support team can get to work." />
+      <Card className="max-w-3xl p-5 sm:p-7">
+        <TicketForm onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
+      </Card>
+    </>
+  );
+}
+
+export function TicketDetailPage({ admin = false }) {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const notify = useToast();
+  const navigate = useNavigate();
+  const [ticket, setTicket] = useState(null);
+  const [comments, setComments] = useState([]);
+  const [activity, setActivity] = useState([]);
+  const [admins, setAdmins] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [commentText, setCommentText] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [resolutionDetails, setResolutionDetails] = useState("");
+  const detailBase = admin ? "/admin/tickets" : "/app/tickets";
+  const canEdit = ticket && (admin || (ticket.createdBy?._id === user._id && ticket.status === "Open"));
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [ticketResponse, commentsResponse, activityResponse] = await Promise.all([
+        api.get(`/tickets/${id}`),
+        api.get(`/tickets/${id}/comments`),
+        api.get(`/tickets/${id}/activity`),
+      ]);
+      setTicket(ticketResponse.data.data.ticket);
+      setResolutionDetails(ticketResponse.data.data.ticket.resolutionDetails || "");
+      setComments(commentsResponse.data.data.comments);
+      setActivity(activityResponse.data.data.activity);
+      if (admin) {
+        const users = await api.get("/admin/users", { params: { role: "ADMIN", limit: 100 } });
+        setAdmins(users.data.data.users);
+      }
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, [id, admin]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const saveTicket = async (payload) => {
+    setSaving(true);
+    try {
+      const { data } = await api.put(`/tickets/${id}`, payload);
+      setTicket(data.data.ticket);
+      setEditing(false);
+      notify("Ticket details updated");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateStatus = async (status) => {
+    try {
+      const payload = { status };
+      if (status === "Resolved") payload.resolutionDetails = resolutionDetails;
+      const { data } = await api.patch(`/tickets/${id}/status`, payload);
+      setTicket(data.data.ticket);
+      notify(`Ticket marked ${status.toLowerCase()}`);
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
+  const assign = async (assignedTo) => {
+    try {
+      const { data } = await api.patch(`/tickets/${id}/assign`, { assignedTo: assignedTo || null });
+      setTicket(data.data.ticket);
+      notify(assignedTo ? "Ticket assigned" : "Ticket unassigned");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
+  const addComment = async (event) => {
+    event.preventDefault();
+    if (!commentText.trim()) return;
+    setSaving(true);
+    try {
+      await api.post(`/tickets/${id}/comments`, { content: commentText });
+      setCommentText("");
+      await load();
+      notify("Comment added");
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelTicket = async () => {
+    setSaving(true);
+    try {
+      await api.delete(`/tickets/${id}`);
+      notify("Ticket cancelled");
+      setConfirmCancel(false);
+      await load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <LoadingState label="Loading ticket details..." />;
+  if (error || !ticket) return <ErrorState message={error || "Ticket not found"} onRetry={load} />;
+
+  const canCancel = ticket.status === "Open" && (admin || ticket.createdBy?._id === user._id);
+  return (
+    <>
+      <div className="mb-5">
+        <Link to={detailBase} className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-brand-700"><ArrowLeft className="h-4 w-4" /> Back to tickets</Link>
+      </div>
+      <PageHeader
+        eyebrow={ticket.ticketNumber}
+        title={ticket.title}
+        description={`Created by ${ticket.createdBy?.name || "Unknown"} · ${formatDate(ticket.createdAt)}`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            {canEdit && !editing && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>}
+            {canCancel && <Button variant="danger" onClick={() => setConfirmCancel(true)}><X className="h-4 w-4" /> Cancel ticket</Button>}
+          </div>
+        }
+      />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+        <div className="space-y-5">
+          <Card className="p-5 sm:p-7">
+            {editing ? (
+              <>
+                <div className="mb-5"><h2 className="font-semibold text-navy-950">Edit ticket details</h2><p className="mt-1 text-sm text-slate-500">Keep the request concise and helpful.</p></div>
+                <TicketForm initial={ticket} admin={admin} onSubmit={saveTicket} submitting={saving} />
+                <Button variant="ghost" className="mt-2" onClick={() => setEditing(false)}>Cancel editing</Button>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={ticket.status} /><PriorityBadge priority={ticket.priority} />
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{ticket.category}</span>
+                </div>
+                <h2 className="mt-5 text-lg font-semibold text-navy-950">Issue description</h2>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{ticket.description}</p>
+                {ticket.resolutionDetails && (
+                  <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
+                    <h3 className="text-sm font-semibold text-emerald-900">Resolution</h3>
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-emerald-800">{ticket.resolutionDetails}</p>
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
+          {admin && (
+            <Card className="p-5">
+              <h2 className="font-semibold text-navy-950">Manage ticket</h2>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field as="select" label="Update status" value={ticket.status} onChange={(event) => updateStatus(event.target.value)}>
+                  {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                </Field>
+                {ticket.status === "Open" && (
+                  <Field as="select" label="Assign to administrator" value={ticket.assignedTo?._id || ""} onChange={(event) => assign(event.target.value)}>
+                    <option value="">Unassigned</option>
+                    {admins.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
+                  </Field>
+                )}
+                {ticket.status !== "Open" && (
+                  <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                    <UserRound className="h-4 w-4 text-slate-400" /> Assigned to {ticket.assignedTo?.name || "nobody"}
+                  </div>
+                )}
+              </div>
+              {ticket.status !== "Resolved" && ticket.status !== "Closed" && ticket.status !== "Cancelled" && (
+                <Field className="mt-4" as="textarea" label="Resolution details (required to resolve)" value={resolutionDetails} onChange={(event) => setResolutionDetails(event.target.value)} maxLength={3000} placeholder="Describe the fix or next steps" />
+              )}
+            </Card>
+          )}
+          <Card className="p-5 sm:p-6">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-brand-600" />
+              <h2 className="font-semibold text-navy-950">Conversation</h2>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{comments.length}</span>
+            </div>
+            <div className="mt-5 space-y-4">
+              {comments.length ? comments.map((comment) => (
+                <article key={comment._id} className="flex gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{comment.author?.name?.slice(0, 1).toUpperCase() || "?"}</div>
+                  <div className="min-w-0 flex-1 rounded-xl bg-slate-50 px-4 py-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-800">{comment.author?.name || "Unknown"} <span className="ml-1 text-xs font-normal text-slate-400">{comment.author?.role === "ADMIN" ? "Support" : "Member"}</span></p>
+                      <time className="text-xs text-slate-400">{new Date(comment.createdAt).toLocaleString()}</time>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{comment.content}</p>
+                  </div>
+                </article>
+              )) : <EmptyState title="No messages yet" description="Use the conversation to share helpful details and updates." />}
+            </div>
+            {!["Closed", "Cancelled"].includes(ticket.status) && (
+              <form onSubmit={addComment} className="mt-5 border-t border-slate-100 pt-5">
+                <Field as="textarea" label="Add a comment" value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={3000} placeholder="Write an update or ask a question..." />
+                <div className="mt-3 flex justify-end"><Button type="submit" loading={saving} disabled={saving || !commentText.trim()}><Send className="h-4 w-4" /> Send comment</Button></div>
+              </form>
+            )}
+          </Card>
+        </div>
+        <aside className="space-y-5">
+          <Card className="p-5">
+            <div className="flex items-center gap-2"><Clock3 className="h-5 w-5 text-brand-600" /><h2 className="font-semibold text-navy-950">Activity history</h2></div>
+            <div className="mt-5 space-y-0">
+              {activity.map((item, index) => (
+                <div key={item._id} className="relative flex gap-3 pb-5 last:pb-0">
+                  {index !== activity.length - 1 && <span className="absolute left-[7px] top-4 h-full w-px bg-slate-200" />}
+                  <span className="relative mt-1 h-4 w-4 shrink-0 rounded-full border-4 border-brand-100 bg-brand-600" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium capitalize text-slate-700">{item.action.replaceAll("_", " ")}</p>
+                    {item.previousValue && item.newValue && <p className="mt-1 text-xs text-slate-500">{item.previousValue} → {item.newValue}</p>}
+                    <p className="mt-1 text-xs text-slate-400">{item.performedBy?.name || "System"} · {new Date(item.createdAt).toLocaleString()}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card className="divide-y divide-slate-100 p-5">
+            <h2 className="pb-4 font-semibold text-navy-950">Request information</h2>
+            <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Created</span><span className="font-medium text-slate-700">{formatDate(ticket.createdAt)}</span></div>
+            <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Last updated</span><span className="font-medium text-slate-700">{formatDate(ticket.updatedAt)}</span></div>
+            <div className="flex justify-between gap-3 py-3 text-sm"><span className="text-slate-500">Assigned to</span><span className="text-right font-medium text-slate-700">{ticket.assignedTo?.name || "Unassigned"}</span></div>
+          </Card>
+        </aside>
+      </div>
+      {confirmCancel && (
+        <ConfirmDialog
+          title="Cancel this request?"
+          description="The request and its activity history will be retained, but it will no longer be active."
+          confirmLabel="Cancel request"
+          loading={saving}
+          onCancel={() => setConfirmCancel(false)}
+          onConfirm={cancelTicket}
+        />
+      )}
+    </>
+  );
+}

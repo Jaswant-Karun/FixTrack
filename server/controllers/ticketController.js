@@ -119,7 +119,7 @@ async function updateTicket(req, res) {
   }
 
   const fields = ["title", "description", "category"];
-  if (isAdmin) fields.push("priority");
+  if (isAdmin) fields.push("priority", "resolutionDetails");
   const previousPriority = ticket.priority;
   const previousDetails = {
     title: ticket.title,
