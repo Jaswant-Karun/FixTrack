@@ -91,7 +91,9 @@ export function UserManagementPage() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-500">Joined {formatDate(person.createdAt)}</span>
+                  <span className="text-xs text-slate-500">
+                    {person.ticketCount ?? 0} {person.ticketCount === 1 ? "ticket" : "tickets"} · Joined {formatDate(person.createdAt)}
+                  </span>
                   <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>
                     {person.role === "ADMIN" ? "Remove admin" : "Make administrator"}
                   </Button>
@@ -102,7 +104,7 @@ export function UserManagementPage() {
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[600px] text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr><th className="px-5 py-3.5">Person</th><th className="px-5 py-3.5">Role</th><th className="px-5 py-3.5">Joined</th><th className="px-5 py-3.5">Manage access</th></tr>
+                <tr><th className="px-5 py-3.5">Person</th><th className="px-5 py-3.5">Role</th><th className="px-5 py-3.5">Tickets</th><th className="px-5 py-3.5">Joined</th><th className="px-5 py-3.5">Manage access</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {users.map((person) => (
@@ -112,6 +114,7 @@ export function UserManagementPage() {
                       <p className="mt-1 text-xs text-slate-500">{person.email}</p>
                     </td>
                     <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${person.role === "ADMIN" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>{person.role === "ADMIN" ? "Administrator" : "Member"}</span></td>
+                    <td className="px-5 py-4 font-medium text-slate-700">{person.ticketCount ?? 0}</td>
                     <td className="px-5 py-4 text-slate-500">{formatDate(person.createdAt)}</td>
                     <td className="px-5 py-4">
                       <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>

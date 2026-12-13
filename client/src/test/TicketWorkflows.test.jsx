@@ -6,7 +6,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { ToastProvider } from "../context/ToastContext";
 import { CreateTicketPage, TicketDetailPage, TicketListPage } from "../pages/TicketPages";
 import { UserManagementPage } from "../pages/AdminPages";
-import { UserDashboard } from "../pages/DashboardPages";
+import { AdminDashboard, UserDashboard } from "../pages/DashboardPages";
 
 const { get, post, put, patch, del } = vi.hoisted(() => ({
   get: vi.fn(),
@@ -317,7 +317,15 @@ describe("ticket and admin frontend workflows", () => {
       if (url === "/tickets/t1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
       if (url === "/admin/users") {
         return Promise.resolve({
-          data: { data: { users: [adminUser, memberUser] }, meta: { page: 1, pages: 1, total: 2 } },
+          data: {
+            data: {
+              users: [
+                { ...adminUser, ticketCount: 0, createdAt: "2026-12-01T10:00:00.000Z" },
+                { ...memberUser, ticketCount: 4, createdAt: "2026-12-02T10:00:00.000Z" },
+              ],
+            },
+            meta: { page: 1, pages: 1, total: 2 },
+          },
         });
       }
       return Promise.reject(new Error(`Unexpected GET ${url}`));
@@ -341,9 +349,50 @@ describe("ticket and admin frontend workflows", () => {
 
     unmount();
     renderWithProviders(<UserManagementPage />);
+    expect((await screen.findAllByText(/4/)).length).toBeGreaterThan(0);
     const makeAdminButton = await screen.findAllByRole("button", { name: "Make administrator" });
     await user.click(makeAdminButton[0]);
     await user.click(await screen.findByRole("button", { name: "Grant access" }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/admin/users/u1/role", { role: "ADMIN" }));
+  });
+
+  it("renders admin dashboard total users, critical alerts, and distributions", async () => {
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: adminUser } } });
+      if (url === "/admin/dashboard") {
+        return Promise.resolve({
+          data: {
+            data: {
+              summary: { total: 12, open: 4, inProgress: 3, resolved: 5, critical: 1, totalUsers: 8 },
+              criticalAlerts: [
+                {
+                  _id: "crit1",
+                  ticketNumber: "FT-CRIT1",
+                  title: "Core router offline",
+                  category: "Network",
+                  status: "Open",
+                  createdBy: { name: "Avery Member" },
+                  assignedTo: null,
+                },
+              ],
+              statusDistribution: [{ name: "Open", value: 4 }],
+              categoryDistribution: [{ name: "Network", value: 6 }],
+              workload: [],
+              unassigned: 2,
+              recentActivity: [],
+            },
+          },
+        });
+      }
+      if (url === "/tickets") return Promise.resolve({ data: { data: { tickets: [] } } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderWithProviders(<AdminDashboard />);
+
+    expect(await screen.findByText("Critical issue alerts")).toBeInTheDocument();
+    expect(screen.getByText("Core router offline")).toBeInTheDocument();
+    expect(screen.getByText("Registered users")).toBeInTheDocument();
+    expect(screen.getByText("8")).toBeInTheDocument();
   });
 });

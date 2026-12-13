@@ -4,28 +4,43 @@ const Activity = require("../models/Activity");
 const { sendSuccess } = require("../utils/responses");
 
 async function dashboard(_req, res) {
-  const [total, byStatus, criticalTickets, byCategory, byAssignee, unassigned, recentActivity] =
-    await Promise.all([
-      Ticket.countDocuments(),
-      Ticket.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
-      Ticket.countDocuments({ priority: "Critical", status: { $nin: ["Resolved", "Closed", "Cancelled"] } }),
-      Ticket.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
-      Ticket.aggregate([
-        { $match: { assignedTo: { $ne: null }, status: { $in: ["Open", "In Progress"] } } },
-        { $group: { _id: "$assignedTo", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 10 },
-        { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
-        { $unwind: "$user" },
-        { $project: { _id: 0, user: { _id: "$user._id", name: "$user.name" }, count: 1 } },
-      ]),
-      Ticket.countDocuments({ assignedTo: null, status: { $in: ["Open", "In Progress"] } }),
-      Activity.find()
-        .sort({ createdAt: -1 })
-        .limit(10)
-        .populate("performedBy", "name role")
-        .populate("ticket", "ticketNumber title"),
-    ]);
+  const [
+    total,
+    totalUsers,
+    byStatus,
+    criticalTickets,
+    criticalAlerts,
+    byCategory,
+    byAssignee,
+    unassigned,
+    recentActivity,
+  ] = await Promise.all([
+    Ticket.countDocuments(),
+    User.countDocuments(),
+    Ticket.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+    Ticket.countDocuments({ priority: "Critical", status: { $nin: ["Resolved", "Closed", "Cancelled"] } }),
+    Ticket.find({ priority: "Critical", status: { $nin: ["Resolved", "Closed", "Cancelled"] } })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name"),
+    Ticket.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    Ticket.aggregate([
+      { $match: { assignedTo: { $ne: null }, status: { $in: ["Open", "In Progress"] } } },
+      { $group: { _id: "$assignedTo", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 10 },
+      { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
+      { $unwind: "$user" },
+      { $project: { _id: 0, user: { _id: "$user._id", name: "$user.name" }, count: 1 } },
+    ]),
+    Ticket.countDocuments({ assignedTo: null, status: { $in: ["Open", "In Progress"] } }),
+    Activity.find()
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .populate("performedBy", "name role")
+      .populate("ticket", "ticketNumber title"),
+  ]);
 
   const statusCounts = Object.fromEntries(byStatus.map(({ _id, count }) => [_id, count]));
   return sendSuccess(res, {
@@ -35,7 +50,9 @@ async function dashboard(_req, res) {
       inProgress: statusCounts["In Progress"] || 0,
       resolved: statusCounts.Resolved || 0,
       critical: criticalTickets,
+      totalUsers,
     },
+    criticalAlerts,
     statusDistribution: byStatus.map(({ _id, count }) => ({ name: _id, value: count })),
     categoryDistribution: byCategory.map(({ _id, count }) => ({ name: _id, value: count })),
     workload: byAssignee,
@@ -60,7 +77,19 @@ async function listUsers(req, res) {
     User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
     User.countDocuments(filter),
   ]);
-  return sendSuccess(res, { users }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
+  const userIds = users.map((user) => user._id);
+  const counts = userIds.length
+    ? await Ticket.aggregate([
+        { $match: { createdBy: { $in: userIds } } },
+        { $group: { _id: "$createdBy", count: { $sum: 1 } } },
+      ])
+    : [];
+  const countByUser = new Map(counts.map(({ _id, count }) => [_id.toString(), count]));
+  const usersWithCounts = users.map((user) => ({
+    ...user.toJSON(),
+    ticketCount: countByUser.get(user._id.toString()) || 0,
+  }));
+  return sendSuccess(res, { users: usersWithCounts }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
 }
 
 async function updateUserRole(req, res, next) {

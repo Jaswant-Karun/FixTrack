@@ -93,7 +93,7 @@ export function DashboardSkeleton({ cards = 4 }) {
         </div>
         <Skeleton className="h-10 w-36" />
       </div>
-      <div className={`grid gap-4 sm:grid-cols-2 ${cards === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
+      <div className={`grid gap-4 sm:grid-cols-2 ${cards === 6 ? "lg:grid-cols-3 xl:grid-cols-6" : cards === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
         {Array.from({ length: cards }).map((_, index) => (
           <Card key={index} className="p-5">
             <div className="flex items-start justify-between">

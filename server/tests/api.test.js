@@ -475,4 +475,51 @@ describe("ticket workflows", () => {
     expect(userReopen.status).toBe(403);
     expect(userEditClosed.status).toBe(409);
   });
+
+  it("exposes admin user ticket counts, critical alerts, and role-management safeguards", async () => {
+    const owner = await createUser({ name: "Ticket Creator" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const critical = await createTicket(owner, {
+      title: "Production database unreachable",
+      priority: "Critical",
+      category: "Network",
+    });
+
+    const userPriorityAttempt = await request(app)
+      .put(`/api/tickets/${critical.id}`)
+      .set("Cookie", ownerCookie)
+      .send({ title: "Updated title", priority: "Low" });
+    const userRoleEscalation = await request(app)
+      .patch(`/api/admin/users/${owner.id}/role`)
+      .set("Cookie", ownerCookie)
+      .send({ role: "ADMIN" });
+
+    const dashboard = await request(app).get("/api/admin/dashboard").set("Cookie", adminCookie);
+    const users = await request(app).get("/api/admin/users").set("Cookie", adminCookie);
+    const ownerEntry = users.body.data.users.find((u) => u._id === owner.id);
+    const selfDemote = await request(app)
+      .patch(`/api/admin/users/${admin.id}/role`)
+      .set("Cookie", adminCookie)
+      .send({ role: "USER" });
+    const promoteOwner = await request(app)
+      .patch(`/api/admin/users/${owner.id}/role`)
+      .set("Cookie", adminCookie)
+      .send({ role: "ADMIN" });
+
+    expect(userPriorityAttempt.status).toBe(200);
+    expect(userPriorityAttempt.body.data.ticket.priority).toBe("Critical");
+    expect(userRoleEscalation.status).toBe(403);
+    expect(dashboard.body.data.summary.totalUsers).toBe(2);
+    expect(dashboard.body.data.summary.critical).toBe(1);
+    expect(dashboard.body.data.criticalAlerts).toHaveLength(1);
+    expect(dashboard.body.data.criticalAlerts[0]._id).toBe(critical.id);
+    expect(ownerEntry.ticketCount).toBe(1);
+    expect(selfDemote.status).toBe(409);
+    expect(promoteOwner.status).toBe(200);
+    expect(promoteOwner.body.data.user.role).toBe("ADMIN");
+  });
 });

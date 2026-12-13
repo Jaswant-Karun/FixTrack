@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, Plus, TicketCheck } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, Plus, TicketCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Cell,
@@ -136,7 +136,7 @@ export function AdminDashboard() {
 
   useEffect(() => { load(); }, [load]);
   if (error && !data) return <ErrorState message={error} onRetry={load} />;
-  if (!data) return <DashboardSkeleton cards={5} />;
+  if (!data) return <DashboardSkeleton cards={6} />;
 
   const metrics = [
     ["Total tickets", data.summary.total, TicketCheck, "blue"],
@@ -144,15 +144,49 @@ export function AdminDashboard() {
     ["In progress", data.summary.inProgress, Activity, "navy"],
     ["Resolved", data.summary.resolved, CheckCircle2, "green"],
     ["Critical active", data.summary.critical, AlertTriangle, "red"],
+    ["Registered users", data.summary.totalUsers ?? 0, Users, "blue"],
   ];
+  const criticalAlerts = data.criticalAlerts || [];
 
   return (
     <>
       <PageHeader eyebrow="Administration" title="Operations overview" description="Live ticket metrics and recent service activity." />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {metrics.map(([label, value, icon, tone]) => <MetricCard key={label} label={label} value={value} icon={icon} tone={tone} />)}
       </div>
+      <Card className="mt-7 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-red-600" />
+            <h2 className="font-semibold text-navy-950">Critical issue alerts</h2>
+          </div>
+          <Link to="/admin/tickets" className="text-xs font-semibold text-brand-700 hover:underline">Manage all tickets</Link>
+        </div>
+        {criticalAlerts.length ? (
+          <div className="mt-4 divide-y divide-slate-100">
+            {criticalAlerts.map((ticket) => (
+              <Link
+                key={ticket._id}
+                to={`/admin/tickets/${ticket._id}`}
+                className="flex flex-col justify-between gap-2 py-3 transition hover:bg-slate-50/70 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-navy-950">{ticket.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {ticket.ticketNumber} · {ticket.category} · Reported by {ticket.createdBy?.name || "Unknown"}
+                  </p>
+                </div>
+                <span className="inline-flex w-fit shrink-0 items-center rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+                  {ticket.status} · {ticket.assignedTo?.name ? `Assigned to ${ticket.assignedTo.name}` : "Unassigned"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-500">No active critical alerts right now.</p>
+        )}
+      </Card>
       <div className="mt-7 grid gap-5 lg:grid-cols-2">
         <Card className="p-5">
           <div className="flex items-start justify-between">
