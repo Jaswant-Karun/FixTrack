@@ -36,7 +36,7 @@ router.post(
   body("members").optional().isArray().withMessage("Members must be an array"),
   body("members.*").optional().isMongoId().withMessage("Member ID is invalid"),
   body("assignmentStrategy").optional().isIn(assignmentStrategies).withMessage("Invalid assignment strategy"),
-  body("isActive").optional().isBoolean(),
+  body("isActive").optional().isBoolean().toBoolean(),
   validate,
   asyncHandler(teamController.createTeam),
 );
@@ -53,7 +53,7 @@ router.put(
   body("members").optional().isArray().withMessage("Members must be an array"),
   body("members.*").optional().isMongoId().withMessage("Member ID is invalid"),
   body("assignmentStrategy").optional().isIn(assignmentStrategies).withMessage("Invalid assignment strategy"),
-  body("isActive").optional().isBoolean(),
+  body("isActive").optional().isBoolean().toBoolean(),
   validate,
   asyncHandler(teamController.updateTeam),
 );

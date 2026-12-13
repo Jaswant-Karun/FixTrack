@@ -540,9 +540,8 @@ async function claimTicket(req, res) {
   if (ticket.assignedTo && ticket.assignedTo.toString() !== userId(req.user)) {
     throw httpError("Ticket is already assigned to another staff member", 409);
   }
-  if (req.user.role === "AGENT") {
+  if (ticket.team) {
     const isTeamMember =
-      ticket.team &&
       Boolean(
         await Team.exists({
           _id: ticket.team,
@@ -551,8 +550,10 @@ async function claimTicket(req, res) {
         }),
       );
     if (!isTeamMember) {
-      throw httpError("Agents can only claim unassigned tickets belonging to their team", 403);
+      throw httpError("Only active team members can claim tickets routed to a team", 403);
     }
+  } else if (req.user.role === "AGENT") {
+    throw httpError("Agents can only claim unassigned tickets belonging to their team", 403);
   }
   if (!ticket.assignedTo) {
     ticket.assignedTo = req.user._id;

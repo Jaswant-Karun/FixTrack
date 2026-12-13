@@ -739,7 +739,16 @@ export function TicketDetailPage({ admin = false }) {
                       label="Assign to team"
                       value={selectedTeam}
                       onChange={(event) => {
-                        setSelectedTeam(event.target.value);
+                        const nextTeamId = event.target.value;
+                        setSelectedTeam(nextTeamId);
+                        const nextTeam = teams.find((team) => team._id === nextTeamId);
+                        if (
+                          selectedAssignee &&
+                          nextTeamId &&
+                          !nextTeam?.members?.some((member) => member._id === selectedAssignee)
+                        ) {
+                          setSelectedAssignee("");
+                        }
                         setSuggestion(null);
                       }}
                     >

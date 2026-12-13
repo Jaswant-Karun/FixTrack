@@ -1,20 +1,24 @@
 # FixTrack Database Design
 
-FixTrack uses MongoDB with Mongoose ODM across four core collections: `users`, `tickets`, `comments`, and `activities`.
+FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, and `activities` collections.
 
 ## Entity Relationships
 
 ```text
 User (1) ────< creates (createdBy) ──── (N) Ticket
 User (1) ────< assigned to (assignedTo) ─ (N) Ticket
+Team (1) ────< routes (team) ──────────── (N) Ticket
+Team (N) ────< has members (members) ─── (N) User
+Team (1) ────< led by (leader) ───────── (1) User
 User (1) ────< authors (author) ─────── (N) Comment
 User (1) ────< performs (performedBy) ─ (N) Activity
 Ticket (1) ──< has (ticket) ─────────── (N) Comment
 Ticket (1) ──< logs (ticket) ────────── (N) Activity
 ```
 
-- A **User** can create many **Tickets**, be assigned many **Tickets** (when `ADMIN`), author many **Comments**, and perform many **Activity** entries.
-- A **Ticket** belongs to one creator (`createdBy`), optionally references one assignee (`assignedTo`), and owns chronological **Comments** and immutable **Activity** audit events.
+- A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
+- A **Team** has support-user members and an optional leader, and can route many **Tickets**.
+- A **Ticket** belongs to one creator (`createdBy`), optionally references one assignee (`assignedTo`) and one team (`team`), and owns chronological **Comments** and immutable **Activity** audit events.
 
 ## Schemas & Constraints
 
@@ -24,7 +28,7 @@ Ticket (1) ──< logs (ticket) ────────── (N) Activity
 | `name` | String | `required`, `trim`, `minlength: 2`, `maxlength: 80` | Display name |
 | `email` | String | `required`, `unique`, `lowercase`, `trim`, `maxlength: 254`, email regex | Normalized & uniquely indexed |
 | `password` | String | `required`, `minlength: 8`, `select: false` | Hashed via `bcryptjs` (`cost = 12`) in `pre("save")` |
-| `role` | String | `enum: ["USER", "ADMIN"]`, `default: "USER"` | Public signup always defaults to `USER` |
+| `role` | String | `enum: ["USER", "AGENT", "ADMIN"]`, `default: "USER"` | Public signup always defaults to `USER` |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
 
 - **Password Protection**: `select: false` excludes `password` from normal queries (`find`, `findOne`, `findById`). Both `toJSON` and `toObject` transforms strip `password` and `__v`.
@@ -40,7 +44,8 @@ Ticket (1) ──< logs (ticket) ────────── (N) Activity
 | `priority` | String | `enum: ["Low", "Medium", "High", "Critical"]`, `default: "Medium"` | Issue severity |
 | `status` | String | `enum: ["Open", "In Progress", "Resolved", "Closed", "Cancelled"]`, `default: "Open"` | Lifecycle state |
 | `createdBy` | ObjectId | `ref: "User"`, `required`, `index: true` | Derived from `req.user._id` |
-| `assignedTo` | ObjectId | `ref: "User"`, `default: null`, `index: true` | Assigned `ADMIN` user |
+| `assignedTo` | ObjectId | `ref: "User"`, `default: null`, `index: true` | Assigned `AGENT` or `ADMIN` user |
+| `team` | ObjectId | `ref: "Team"`, `default: null`, `index: true` | Optional support team; assigned staff must be a team member |
 | `resolutionDetails` | String | `trim`, `maxlength: 3000`, `default: ""` | Required when resolving |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
 
@@ -51,7 +56,20 @@ Ticket (1) ──< logs (ticket) ────────── (N) Activity
   - Compound: `{ status: 1, createdAt: -1 }`, `{ createdBy: 1, status: 1, updatedAt: -1 }`, `{ category: 1, priority: 1 }`
   - Text: `{ title: "text", description: "text", ticketNumber: "text" }`
 
-### 3. `Comment` (`server/models/Comment.js`)
+### 3. `Team` (`server/models/Team.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `name` | String | `required`, `unique`, `trim`, `minlength: 2`, `maxlength: 80` | Team display name |
+| `description` | String | `maxlength: 300` | Team scope |
+| `categories` | `[String]` | Ticket category enum | Team specializations |
+| `leader` | ObjectId | `ref: "User"`, nullable | Must reference an `AGENT` or `ADMIN` team member |
+| `members` | `[ObjectId]` | `ref: "User"` | Only `AGENT` and `ADMIN` accounts may join |
+| `assignmentStrategy` | String | `least_loaded`, `round_robin`, or `category_specialist` | Configures assignment suggestions |
+| `isActive` | Boolean | `default: true` | Inactive teams cannot receive new ticket assignments |
+
+- Team and agent workload/resolution metrics are aggregated from actual ticket records; metrics without source data are reported as unavailable.
+
+### 4. `Comment` (`server/models/Comment.js`)
 | Field | Type | Constraints | Notes |
 | --- | --- | --- | --- |
 | `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |
@@ -61,7 +79,7 @@ Ticket (1) ──< logs (ticket) ────────── (N) Activity
 
 - **Index**: `{ ticket: 1, createdAt: 1 }` supports chronological conversation reads.
 
-### 4. `Activity` (`server/models/Activity.js`)
+### 5. `Activity` (`server/models/Activity.js`)
 | Field | Type | Constraints | Notes |
 | --- | --- | --- | --- |
 | `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |

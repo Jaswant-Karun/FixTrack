@@ -46,7 +46,7 @@ async function createTeam(req, res) {
     leader: leaderId,
     members: validatedMembers,
     assignmentStrategy: req.body.assignmentStrategy || "least_loaded",
-    isActive: req.body.isActive !== undefined ? Boolean(req.body.isActive) : true,
+    isActive: req.body.isActive ?? true,
     createdBy: req.user._id,
     updatedBy: req.user._id,
   });
@@ -64,7 +64,7 @@ async function updateTeam(req, res) {
   if (req.body.description !== undefined) team.description = req.body.description.trim();
   if (Array.isArray(req.body.categories)) team.categories = req.body.categories;
   if (req.body.assignmentStrategy !== undefined) team.assignmentStrategy = req.body.assignmentStrategy;
-  if (req.body.isActive !== undefined) team.isActive = Boolean(req.body.isActive);
+  if (req.body.isActive !== undefined) team.isActive = req.body.isActive;
 
   if (req.body.members !== undefined) {
     const validated = await validateSupportUsers(req.body.members);

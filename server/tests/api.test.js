@@ -931,9 +931,19 @@ describe("team and agent workflows", () => {
     const removed = await request(app)
       .delete(`/api/teams/${teamId}/members/${agent.id}`)
       .set("Cookie", adminCookie);
+    const disabled = await request(app)
+      .put(`/api/teams/${teamId}`)
+      .set("Cookie", adminCookie)
+      .send({ isActive: "false", description: "Network and connectivity support" });
+    const reactivated = await request(app)
+      .put(`/api/teams/${teamId}`)
+      .set("Cookie", adminCookie)
+      .send({ isActive: true });
     expect(added.status).toBe(200);
     expect(leaderChanged.body.data.team.leader._id).toBe(secondAgent.id);
     expect(removed.body.data.team.members.map((member) => member._id)).toEqual([secondAgent.id]);
+    expect(disabled.body.data.team.isActive).toBe(false);
+    expect(reactivated.body.data.team.isActive).toBe(true);
 
     const createdAt = new Date(Date.now() - 3 * 60 * 60 * 1000);
     await Ticket.create({
