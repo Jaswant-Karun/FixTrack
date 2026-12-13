@@ -61,6 +61,12 @@ function AuthFrame({ title, description, children, footer }) {
   );
 }
 
+function homeRouteForRole(role) {
+  if (role === "ADMIN") return "/admin";
+  if (role === "AGENT") return "/agent";
+  return "/app";
+}
+
 export function LoginPage() {
   const { user, loading: authLoading, login } = useAuth();
   const location = useLocation();
@@ -70,7 +76,7 @@ export function LoginPage() {
   const [error, setError] = useState("");
 
   if (!authLoading && user) {
-    return <Navigate to={user.role === "ADMIN" ? "/admin" : "/app"} replace />;
+    return <Navigate to={homeRouteForRole(user.role)} replace />;
   }
 
   const submit = async (event) => {
@@ -85,7 +91,8 @@ export function LoginPage() {
     try {
       const signedInUser = await login({ email: formData.email.trim(), password: formData.password });
       notify(`Welcome back, ${signedInUser.name}`);
-      navigate(signedInUser.role === "ADMIN" ? "/admin" : location.state?.from || "/app", { replace: true });
+      const defaultPath = homeRouteForRole(signedInUser.role);
+      navigate(signedInUser.role === "USER" ? (location.state?.from || defaultPath) : defaultPath, { replace: true });
     } catch (requestError) {
       const message = getErrorMessage(requestError);
       setError(message);

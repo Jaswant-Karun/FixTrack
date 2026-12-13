@@ -14,6 +14,9 @@ export function RequireRole({ roles }) {
   const { user, loading } = useAuth();
   if (loading) return <LoadingState label="Loading your workspace..." />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!roles.includes(user.role)) return <Navigate to={user.role === "ADMIN" ? "/admin" : "/app"} replace />;
+  if (!roles.includes(user.role)) {
+    const fallback = user.role === "ADMIN" ? "/admin" : user.role === "AGENT" ? "/agent" : "/app";
+    return <Navigate to={fallback} replace />;
+  }
   return <Outlet />;
 }

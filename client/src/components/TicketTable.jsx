@@ -5,10 +5,12 @@ import { Card, EmptyState, formatDate, MajorIncidentBadge, PriorityBadge, Severi
 export default function TicketTable({
   tickets,
   admin = false,
+  detailBase = null,
   emptyTitle = "No requests yet",
   emptyDescription = "New requests will appear here.",
   emptyAction = null,
 }) {
+  const resolvedBase = detailBase || (admin ? "/admin/tickets" : "/app/tickets");
   if (!tickets.length) {
     return <Card><EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} /></Card>;
   }
@@ -16,7 +18,7 @@ export default function TicketTable({
     <Card className="overflow-hidden">
       <div className="divide-y divide-slate-100 md:hidden">
         {tickets.map((ticket) => {
-          const detailsPath = admin ? `/admin/tickets/${ticket._id}` : `/app/tickets/${ticket._id}`;
+          const detailsPath = `${resolvedBase}/${ticket._id}`;
           return (
             <Link key={ticket._id} to={detailsPath} className="block p-4 transition hover:bg-slate-50/80">
               <div className="flex items-start justify-between gap-3">
@@ -60,7 +62,7 @@ export default function TicketTable({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {tickets.map((ticket) => {
-              const detailsPath = admin ? `/admin/tickets/${ticket._id}` : `/app/tickets/${ticket._id}`;
+              const detailsPath = `${resolvedBase}/${ticket._id}`;
               return (
                 <tr key={ticket._id} className="transition hover:bg-slate-50/80">
                   <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-semibold text-slate-600">

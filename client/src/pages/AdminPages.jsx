@@ -77,7 +77,7 @@ export function UserManagementPage() {
         <form onSubmit={search} className="grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
           <Field label="Search people" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Name or email address" />
           <Field as="select" label="Role" value={role} onChange={(event) => setRole(event.target.value)}>
-            <option value="">All roles</option><option value="USER">Member</option><option value="ADMIN">Administrator</option>
+            <option value="">All roles</option><option value="USER">Member</option><option value="AGENT">Support Agent</option><option value="ADMIN">Administrator</option>
           </Field>
           <Button type="submit">Apply filters</Button>
         </form>
@@ -101,17 +101,22 @@ export function UserManagementPage() {
                     <p className="truncate font-semibold text-navy-950">{person.name}</p>
                     <p className="mt-0.5 truncate text-xs text-slate-500">{person.email}</p>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${person.role === "ADMIN" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>
-                    {person.role === "ADMIN" ? "Administrator" : "Member"}
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${person.role === "ADMIN" ? "bg-violet-50 text-violet-700" : person.role === "AGENT" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"}`}>
+                    {person.role === "ADMIN" ? "Administrator" : person.role === "AGENT" ? "Support Agent" : "Member"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-slate-500">
                     {person.ticketCount ?? 0} {person.ticketCount === 1 ? "ticket" : "tickets"} · Joined {formatDate(person.createdAt)}
                   </span>
-                  <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>
-                    {person.role === "ADMIN" ? "Remove admin" : "Make administrator"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "AGENT" ? "USER" : "AGENT" })}>
+                      {person.role === "AGENT" ? "Set member" : "Make agent"}
+                    </Button>
+                    <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>
+                      {person.role === "ADMIN" ? "Remove admin" : "Make administrator"}
+                    </Button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -128,13 +133,18 @@ export function UserManagementPage() {
                       <p className="font-semibold text-navy-950">{person.name}</p>
                       <p className="mt-1 text-xs text-slate-500">{person.email}</p>
                     </td>
-                    <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${person.role === "ADMIN" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>{person.role === "ADMIN" ? "Administrator" : "Member"}</span></td>
+                    <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${person.role === "ADMIN" ? "bg-violet-50 text-violet-700" : person.role === "AGENT" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"}`}>{person.role === "ADMIN" ? "Administrator" : person.role === "AGENT" ? "Support Agent" : "Member"}</span></td>
                     <td className="px-5 py-4 font-medium text-slate-700">{person.ticketCount ?? 0}</td>
                     <td className="px-5 py-4 text-slate-500">{formatDate(person.createdAt)}</td>
                     <td className="px-5 py-4">
-                      <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>
-                        {person.role === "ADMIN" ? "Remove admin" : "Make administrator"}
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "AGENT" ? "USER" : "AGENT" })}>
+                          {person.role === "AGENT" ? "Set member" : "Make agent"}
+                        </Button>
+                        <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>
+                          {person.role === "ADMIN" ? "Remove admin" : "Make administrator"}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -153,9 +163,21 @@ export function UserManagementPage() {
       </div>
       {pending && (
         <ConfirmDialog
-          title={pending.role === "ADMIN" ? "Grant administrator access?" : "Remove administrator access?"}
-          description={pending.role === "ADMIN" ? `${pending.user.name} will be able to manage tickets, people, and analytics.` : `${pending.user.name} will lose access to administrator tools.`}
-          confirmLabel={pending.role === "ADMIN" ? "Grant access" : "Remove access"}
+          title={
+            pending.role === "ADMIN"
+              ? "Grant administrator access?"
+              : pending.role === "AGENT"
+                ? "Assign Support Agent role?"
+                : "Set role to Member?"
+          }
+          description={
+            pending.role === "ADMIN"
+              ? `${pending.user.name} will be able to manage tickets, teams, people, and analytics.`
+              : pending.role === "AGENT"
+                ? `${pending.user.name} will be able to join support teams and work assigned tickets in the Agent Workspace.`
+                : `${pending.user.name} will lose staff access to administrator/agent tools.`
+          }
+          confirmLabel={pending.role === "ADMIN" ? "Grant access" : pending.role === "AGENT" ? "Assign agent role" : "Confirm"}
           onCancel={() => setPending(null)}
           onConfirm={changeRole}
         />

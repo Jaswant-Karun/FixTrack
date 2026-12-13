@@ -15,6 +15,7 @@ import {
   Menu,
   Plus,
   Settings,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ export default function AppLayout() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const isAdmin = user?.role === "ADMIN";
+  const isAgent = user?.role === "AGENT";
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;
@@ -94,20 +96,27 @@ export default function AppLayout() {
         { to: "/admin/catalog", label: "Service Catalog", icon: Layers },
         { to: "/admin/requests", label: "Service Requests", icon: FileCheck2 },
         { to: "/admin/tickets", label: "All tickets", icon: ClipboardList },
+        { to: "/admin/teams", label: "Teams & Agents", icon: UserCheck },
         { to: "/admin/sla", label: "SLA & Policies", icon: Gauge },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
         { to: "/admin/profile", label: "My profile", icon: Settings },
       ]
-    : [
-        { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
-        { to: "/app/incidents", label: "Incidents", icon: AlertOctagon },
-        { to: "/app/catalog", label: "Service Catalog", icon: Layers },
-        { to: "/app/requests", label: "Service Requests", icon: FileCheck2 },
-        { to: "/app/tickets", label: "My tickets", icon: ClipboardList },
-        { to: "/app/tickets/new", label: "New request", icon: Plus },
-        { to: "/app/profile", label: "My profile", icon: Settings },
-      ];
+    : isAgent
+      ? [
+          { to: "/agent", label: "Agent workspace", icon: LayoutDashboard, end: true },
+          { to: "/agent/tickets", label: "Ticket queue", icon: ClipboardList },
+          { to: "/agent/profile", label: "My profile", icon: Settings },
+        ]
+      : [
+          { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
+          { to: "/app/incidents", label: "Incidents", icon: AlertOctagon },
+          { to: "/app/catalog", label: "Service Catalog", icon: Layers },
+          { to: "/app/requests", label: "Service Requests", icon: FileCheck2 },
+          { to: "/app/tickets", label: "My tickets", icon: ClipboardList },
+          { to: "/app/tickets/new", label: "New request", icon: Plus },
+          { to: "/app/profile", label: "My profile", icon: Settings },
+        ];
 
   const signOut = async () => {
     try {
@@ -131,7 +140,7 @@ export default function AppLayout() {
       <div className="px-5 py-5">
         <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-3">
           <p className="truncate text-sm font-semibold">{user.name}</p>
-          <p className="mt-0.5 text-xs text-slate-400">{isAdmin ? "Administrator" : "Member"}</p>
+          <p className="mt-0.5 text-xs text-slate-400">{isAdmin ? "Administrator" : isAgent ? "Support Agent" : "Member"}</p>
         </div>
       </div>
       <nav className="flex-1 space-y-1 px-3" aria-label="Main navigation">
@@ -188,7 +197,7 @@ export default function AppLayout() {
           </div>
           <div className="hidden items-center gap-2 text-sm text-slate-500 md:flex">
             <Activity className="h-4 w-4 text-brand-600" />
-            {isAdmin ? "Service operations" : "Your service workspace"}
+            {isAdmin ? "Service operations" : isAgent ? "Agent support desk" : "Your service workspace"}
           </div>
           <div className="ml-auto flex items-center gap-3">
             <div className="relative">

@@ -24,11 +24,14 @@ const CatalogPage = lazy(() => import("./pages/CatalogPages").then((module) => (
 const CatalogRequestPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogRequestPage })));
 const ServiceRequestsPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.ServiceRequestsPage })));
 const SlaManagementPage = lazy(() => import("./pages/SlaPages").then((module) => ({ default: module.SlaManagementPage })));
+const TeamManagementPage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.TeamManagementPage })));
+const AgentWorkspacePage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.AgentWorkspacePage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingState />;
-  return <Navigate to={user ? (user.role === "ADMIN" ? "/admin" : "/app") : "/"} replace />;
+  const target = !user ? "/" : user.role === "ADMIN" ? "/admin" : user.role === "AGENT" ? "/agent" : "/app";
+  return <Navigate to={target} replace />;
 }
 
 function AppRoutes() {
@@ -52,6 +55,12 @@ function AppRoutes() {
             <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
             <Route path="/app/profile" element={<ProfilePage />} />
           </Route>
+          <Route element={<RequireRole roles={["AGENT", "ADMIN"]} />}>
+            <Route path="/agent" element={<AgentWorkspacePage />} />
+            <Route path="/agent/tickets" element={<TicketListPage agent />} />
+            <Route path="/agent/tickets/:id" element={<TicketDetailPage agent />} />
+            <Route path="/agent/profile" element={<ProfilePage />} />
+          </Route>
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/incidents" element={<IncidentsPage admin />} />
@@ -60,6 +69,7 @@ function AppRoutes() {
             <Route path="/admin/requests" element={<ServiceRequestsPage admin />} />
             <Route path="/admin/tickets" element={<TicketListPage admin />} />
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
+            <Route path="/admin/teams" element={<TeamManagementPage />} />
             <Route path="/admin/sla" element={<SlaManagementPage />} />
             <Route path="/admin/users" element={<UserManagementPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />
