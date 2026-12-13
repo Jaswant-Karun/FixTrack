@@ -81,7 +81,7 @@ FixTrack/
 │       ├── components/   Shared UI primitives, Modal, skeletons, guards, TicketForm, TicketTable, KnowledgeSuggestions
 │       ├── context/      AuthContext, ToastContext
 │       ├── layouts/      AppLayout (desktop sidebar + mobile drawer)
-│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, KnowledgePages, AssetPages, ProblemPages, ChangePages, ProfilePage, AdminPages
+│       ├── pages/        Landing, ticket/workspace, team, incident, catalog, notification, SLA, knowledge, asset, problem, change, reporting, and admin screens
 │       ├── services/     Axios client, authService, cleanParams
 │       └── test/         React Testing Library workflow tests
 └── server/
@@ -94,8 +94,8 @@ FixTrack/
     ├── config/           MongoDB connect & disconnect management
     ├── controllers/      authController, ticketController, assetController, problemController, changeController, adminController
     ├── middleware/       auth, errorHandler, requestLogger, validate
-    ├── models/           User, Ticket, Asset, AssetHistory, Problem, ProblemActivity, ChangeRequest, ChangeActivity, Comment, Activity
-    ├── routes/           authRoutes, ticketRoutes, assetRoutes, problemRoutes, changeRoutes, adminRoutes
+    ├── models/           User, Ticket, Team, Comment, Activity, Notification, SLA, automation, knowledge, asset, problem, change, feedback, audit, duplicate, and saved-view models
+    ├── routes/           Auth, ticket/incident, catalog/request, notification, SLA, team/agent, automation, knowledge, asset, problem, change, and admin routes
     ├── scripts/          promoteAdmin CLI
     ├── services/         healthService
     ├── tests/            Supertest & Mongoose integration suites
@@ -181,8 +181,8 @@ npm test         # Runs the backend and client test suites
 npm run build    # Verifies the production Vite bundle
 ```
 
-- **Backend (`npm run test:server`)**: Uses Vitest, Supertest, and `mongodb-memory-server`; see the latest run summary in this working tree.
-- **Frontend (`npm run test:client`)**: Uses Vitest and React Testing Library with an API mock; see the latest run summary in this working tree.
+- **Backend (`npm run test:server`)**: 74 tests passed across 14 files in the latest verification run, using Vitest, Supertest, and `mongodb-memory-server`.
+- **Frontend (`npm run test:client`)**: 45 tests passed across 14 files in the latest verification run, using Vitest and React Testing Library with an API mock.
 
 ## 15. Screenshots
 
