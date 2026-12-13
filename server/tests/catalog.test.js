@@ -115,8 +115,10 @@ describe("service request catalog & approval workflows", () => {
     expect(approved.body.data.ticket.status).toBe("In Progress");
 
     const memberNotif = await request(app).get("/api/notifications").set("Cookie", memberCookie);
-    expect(memberNotif.body.data.unreadCount).toBe(1);
-    expect(memberNotif.body.data.notifications[0].type).toBe("request_approved");
+    expect(memberNotif.body.data.unreadCount).toBe(2);
+    expect(memberNotif.body.data.notifications.map((item) => item.type)).toEqual(
+      expect.arrayContaining(["request_approved", "ticket_status_changed"]),
+    );
 
     const activity = await Activity.find({ ticket: reqId });
     expect(activity.map((a) => a.action)).toEqual(

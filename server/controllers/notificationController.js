@@ -32,7 +32,7 @@ async function markRead(req, res) {
   const notification = await Notification.findOneAndUpdate(
     { _id: req.params.id, recipient: req.user._id },
     { isRead: true },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!notification) throw httpError("Notification not found", 404);
   return sendSuccess(res, { notification });
@@ -42,7 +42,7 @@ async function markUnread(req, res) {
   const notification = await Notification.findOneAndUpdate(
     { _id: req.params.id, recipient: req.user._id },
     { isRead: false },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!notification) throw httpError("Notification not found", 404);
   return sendSuccess(res, { notification });

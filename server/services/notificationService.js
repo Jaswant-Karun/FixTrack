@@ -18,7 +18,7 @@ async function createNotification({ recipient, type, title, message, link = "", 
     return await Notification.findOneAndUpdate(
       { eventKey },
       { $setOnInsert: { recipient, type, title, message, link, eventKey } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
     );
   } catch (error) {
     if (error?.code !== 11000) throw error;

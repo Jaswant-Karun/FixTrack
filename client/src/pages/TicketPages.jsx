@@ -902,7 +902,7 @@ export function TicketDetailPage({ admin = false }) {
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{comment.author?.name?.slice(0, 1).toUpperCase() || "?"}</div>
                   <div className="min-w-0 flex-1 rounded-xl bg-slate-50 px-4 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-800">{comment.author?.name || "Unknown"} <span className="ml-1 text-xs font-normal text-slate-400">{comment.author?.role === "ADMIN" ? "Support" : "Member"}</span></p>
+                      <p className="text-sm font-semibold text-slate-800">{comment.author?.name || "Unknown"} <span className="ml-1 text-xs font-normal text-slate-400">{["ADMIN", "AGENT"].includes(comment.author?.role) ? "Support" : "Member"}</span></p>
                       <time className="text-xs text-slate-400">{new Date(comment.createdAt).toLocaleString()}</time>
                     </div>
                     <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{comment.content}</p>
@@ -912,7 +912,7 @@ export function TicketDetailPage({ admin = false }) {
             </div>
             {!["Closed", "Cancelled"].includes(ticket.status) && (
               <form onSubmit={addComment} className="mt-5 border-t border-slate-100 pt-5">
-                <Field as="textarea" label="Add a comment" hint="Mention a ticket participant or teammate with @email to notify them." value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={3000} placeholder="Write an update or ask a question..." />
+                <Field as="textarea" label="Add a comment" aria-label="Add a comment" hint="Mention a ticket participant or teammate with @email to notify them." value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={3000} placeholder="Write an update or ask a question..." />
                 <div className="mt-3 flex justify-end"><Button type="submit" loading={saving} disabled={saving || !commentText.trim()}><Send className="h-4 w-4" /> Send comment</Button></div>
               </form>
             )}

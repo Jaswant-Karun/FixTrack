@@ -216,6 +216,7 @@ async function decideServiceApproval(req, res) {
     throw httpError("Provide a reason when rejecting a service request", 422);
   }
 
+  const previousStatus = ticket.status;
   ticket.approvalStatus = decision;
   ticket.approvedBy = req.user._id;
   ticket.approvedAt = new Date();
@@ -242,6 +243,17 @@ async function decideServiceApproval(req, res) {
     previousValue: "Pending Approval",
     newValue: note.trim() ? `${decision} · ${note.trim()}` : decision,
   });
+  if (ticket.status !== previousStatus) {
+    await notifyUsers({
+      recipients: [ticket.createdBy, ticket.assignedTo],
+      type: "ticket_status_changed",
+      title: `${ticket.ticketNumber} status changed`,
+      message: `Status changed from ${previousStatus} to ${ticket.status}.`,
+      ticketId: ticket._id,
+      eventKey: `ticket-status:${approvalActivity._id}`,
+      excludeUserId: req.user._id,
+    });
+  }
 
   await notifyUsers({
     recipients: [ticket.createdBy],
