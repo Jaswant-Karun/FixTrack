@@ -32,7 +32,14 @@ router.get(
   asyncHandler(controller.getArticle),
 );
 
-router.get("/manage/articles", authenticate, staff, asyncHandler(controller.listManagedArticles));
+router.get(
+  "/manage/articles",
+  authenticate,
+  staff,
+  query("status").optional().isIn(["Draft", "Published"]).withMessage("Status must be Draft or Published"),
+  validate,
+  asyncHandler(controller.listManagedArticles),
+);
 router.get(
   "/manage/articles/:id",
   authenticate,

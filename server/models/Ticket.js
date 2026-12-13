@@ -32,6 +32,7 @@ const ticketSchema = new mongoose.Schema(
     reopenedAt: { type: Date, default: null },
     relatedIncidents: [{ type: mongoose.Schema.Types.ObjectId, ref: "Ticket" }],
     catalogItem: { type: mongoose.Schema.Types.ObjectId, ref: "CatalogItem", default: null, index: true },
+    asset: { type: mongoose.Schema.Types.ObjectId, ref: "Asset", default: null, index: true },
     serviceCategory: { type: String, trim: true, maxlength: 80, default: "" },
     customFields: { type: Map, of: String, default: {} },
     tags: [{ type: String, trim: true, lowercase: true, maxlength: 40 }],

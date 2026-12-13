@@ -53,6 +53,7 @@ app.use("/api/sla", require("./routes/slaRoutes"));
 app.use("/api/teams", require("./routes/teamRoutes"));
 app.use("/api/automations", require("./routes/automationRoutes"));
 app.use("/api/knowledge", require("./routes/knowledgeRoutes"));
+app.use("/api/assets", require("./routes/assetRoutes"));
 app.use("/api/agent", require("./routes/agentRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));
 app.use(notFound);

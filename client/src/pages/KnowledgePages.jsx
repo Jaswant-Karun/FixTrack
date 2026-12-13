@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Pencil, Plus, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { Button, Card, EmptyState, ErrorState, Field, PageHeader, StatusBadge, formatDate } from "../components/ui";
+import { Button, Card, EmptyState, ErrorState, Field, PageHeader, formatDate } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import api, { getErrorMessage } from "../services/api";
@@ -168,8 +168,8 @@ export function KnowledgeArticlePage() {
                 <p className="mt-1 text-xs text-slate-500">{feedback.helpful} found this helpful · {feedback.notHelpful} did not</p>
               </div>
               <div className="flex gap-2">
-                <Button variant="secondary" disabled={voting} onClick={() => vote(true)}><ThumbsUp className="h-4 w-4" /> Yes</Button>
-                <Button variant="secondary" disabled={voting} onClick={() => vote(false)}><ThumbsDown className="h-4 w-4" /> No</Button>
+                <Button variant="secondary" disabled={voting || !user} onClick={() => vote(true)}><ThumbsUp className="h-4 w-4" /> Yes</Button>
+                <Button variant="secondary" disabled={voting || !user} onClick={() => vote(false)}><ThumbsDown className="h-4 w-4" /> No</Button>
               </div>
             </div>
             {voted && <p className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Your feedback has been recorded.</p>}
@@ -287,7 +287,7 @@ export function KnowledgeManagementPage() {
                         <span className="block truncate text-sm font-semibold text-navy-950">{article.title}</span>
                         <span className="mt-1 block text-xs text-slate-500">{article.category} · {formatDate(article.updatedAt)}</span>
                       </span>
-                      <StatusBadge status={article.status} />
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${article.status === "Published" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{article.status}</span>
                     </span>
                   </button>
                 </li>

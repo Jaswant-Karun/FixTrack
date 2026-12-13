@@ -245,7 +245,7 @@ export function CreateTicketPage() {
     <>
       <PageHeader eyebrow="New request" title="Tell us what needs attention" description="Share a few details so the support team can get to work." />
       <Card className="max-w-3xl p-5 sm:p-7">
-        <TicketForm allowPriority onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
+        <TicketForm allowPriority enableAssetSelection onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
       </Card>
     </>
   );
@@ -700,6 +700,15 @@ export function TicketDetailPage({ admin = false, agent = false }) {
                 </div>
                 <h2 className="mt-5 text-lg font-semibold text-navy-950">Issue description</h2>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{ticket.description}</p>
+                {ticket.asset && (
+                  <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+                    <h3 className="text-sm font-semibold text-navy-950">Related IT asset</h3>
+                    <Link to={`/assets/${ticket.asset._id}`} className="mt-2 inline-flex flex-wrap items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
+                      <span>{ticket.asset.assetTag} · {ticket.asset.name}</span>
+                      <span className="text-xs text-slate-500">{ticket.asset.status}</span>
+                    </Link>
+                  </div>
+                )}
                 {ticket.customFields && Object.keys(ticket.customFields).length > 0 && (
                   <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <h3 className="text-sm font-semibold text-navy-950">Submitted request details</h3>

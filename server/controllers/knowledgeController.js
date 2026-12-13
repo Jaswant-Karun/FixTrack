@@ -158,7 +158,7 @@ async function submitFeedback(req, res) {
   const feedback = await ArticleFeedback.findOneAndUpdate(
     { article: article._id, user: req.user._id },
     { $set: { helpful: req.body.helpful } },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true },
   );
   const [helpful, notHelpful] = await Promise.all([
     ArticleFeedback.countDocuments({ article: article._id, helpful: true }),

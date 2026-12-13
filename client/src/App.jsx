@@ -31,6 +31,8 @@ const AutomationPage = lazy(() => import("./pages/AutomationPage"));
 const KnowledgeBasePage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeBasePage })));
 const KnowledgeArticlePage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeArticlePage })));
 const KnowledgeManagementPage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeManagementPage })));
+const AssetInventoryPage = lazy(() => import("./pages/AssetPages").then((module) => ({ default: module.AssetInventoryPage })));
+const AssetDetailPage = lazy(() => import("./pages/AssetPages").then((module) => ({ default: module.AssetDetailPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -71,6 +73,8 @@ function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/notifications" element={<NotificationPage />} />
+          <Route path="/assets" element={<AssetInventoryPage />} />
+          <Route path="/assets/:id" element={<AssetDetailPage />} />
           <Route element={<RequireRole roles={["USER"]} />}>
             <Route path="/app" element={<UserDashboard />} />
             <Route path="/app/incidents" element={<IncidentsPage />} />

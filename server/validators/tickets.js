@@ -21,6 +21,7 @@ const createTicketRules = [
   body("impact").optional().isIn(impactLevels).withMessage("Choose a valid impact level"),
   body("urgency").optional().isIn(urgencyLevels).withMessage("Choose a valid urgency level"),
   body("severity").optional().isIn(severities).withMessage("Choose a valid severity"),
+  body("assetId").optional({ values: "falsy" }).isMongoId().withMessage("Asset ID is invalid"),
 ];
 
 const updateTicketRules = [
@@ -33,6 +34,7 @@ const updateTicketRules = [
   body("urgency").optional().isIn(urgencyLevels).withMessage("Choose a valid urgency level"),
   body("severity").optional().isIn(severities).withMessage("Choose a valid severity"),
   body("resolutionDetails").optional().trim().isLength({ max: 3000 }).withMessage("Resolution details cannot exceed 3000 characters"),
+  body("assetId").optional({ values: "falsy" }).isMongoId().withMessage("Asset ID is invalid"),
 ];
 
 const statusRules = [

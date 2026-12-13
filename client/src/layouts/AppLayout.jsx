@@ -12,6 +12,7 @@ import {
   Gauge,
   Layers,
   LayoutDashboard,
+  Laptop,
   LogOut,
   Menu,
   Plus,
@@ -116,6 +117,7 @@ export default function AppLayout() {
         { to: "/admin/teams", label: "Teams & Agents", icon: UserCheck },
         { to: "/admin/automations", label: "Workflow automation", icon: Workflow },
         { to: "/admin/knowledge", label: "Knowledge base", icon: BookOpen },
+        { to: "/assets", label: "Asset inventory", icon: Laptop },
         { to: "/admin/sla", label: "SLA & Policies", icon: Gauge },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
@@ -127,6 +129,7 @@ export default function AppLayout() {
           { to: "/notifications", label: "Notifications", icon: Bell },
           { to: "/agent/tickets", label: "Ticket queue", icon: ClipboardList },
           { to: "/agent/knowledge", label: "Knowledge base", icon: BookOpen },
+          { to: "/assets", label: "Asset inventory", icon: Laptop },
           { to: "/agent/profile", label: "My profile", icon: Settings },
         ]
       : [
@@ -138,6 +141,7 @@ export default function AppLayout() {
           { to: "/app/tickets", label: "My tickets", icon: ClipboardList },
           { to: "/app/tickets/new", label: "New request", icon: Plus },
           { to: "/knowledge", label: "Knowledge base", icon: BookOpen },
+          { to: "/assets", label: "My assets", icon: Laptop },
           { to: "/app/profile", label: "My profile", icon: Settings },
         ];
 

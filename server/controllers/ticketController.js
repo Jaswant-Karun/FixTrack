@@ -1,4 +1,5 @@
 const { Ticket } = require("../models/Ticket");
+const { Asset } = require("../models/Asset");
 const User = require("../models/User");
 const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
@@ -34,6 +35,7 @@ async function loadAccessibleTicket(id, user) {
     .populate("majorIncidentDeclaredBy", "name email")
     .populate("approvedBy", "name email")
     .populate("catalogItem", "title category approvalRequired estimatedFulfillment formFields")
+    .populate("asset", "assetTag name assetType category status")
     .populate("relatedIncidents", "ticketNumber title status severity priority");
   if (!ticket) throw httpError("Ticket not found", 404);
   let isAllowed =
@@ -56,6 +58,22 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+async function resolveTicketAsset(assetId, user) {
+  if (!assetId) return null;
+  const filter = { _id: assetId, status: { $nin: ["Retired", "Lost"] } };
+  if (user.role === "USER") filter.assignedUser = user._id;
+  const asset = await Asset.findOne(filter).select("_id");
+  if (!asset) {
+    throw httpError(
+      user.role === "USER"
+        ? "Choose an available asset assigned to your account"
+        : "Choose a valid asset that can be linked to a ticket",
+      422,
+    );
+  }
+  return asset;
+}
+
 async function createTicket(req, res) {
   const impact = req.body.impact || "Medium";
   const urgency = req.body.urgency || "Medium";
@@ -64,6 +82,7 @@ async function createTicket(req, res) {
     req.user.role === "ADMIN" && req.body.severity
       ? req.body.severity
       : severityFromPriority(derivedPriority);
+  const asset = await resolveTicketAsset(req.body.assetId, req.user);
 
   const ticket = await Ticket.create({
     type: req.body.type || "Incident",
@@ -74,6 +93,7 @@ async function createTicket(req, res) {
     severity,
     impact,
     urgency,
+    asset: asset?._id || null,
     createdBy: req.user._id,
   });
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: false });
@@ -85,6 +105,7 @@ async function createTicket(req, res) {
   });
   await processTicketCreatedEvent(ticket, `ticket-created:${createdActivity._id}`);
   await ticket.populate("createdBy", "name email role");
+  await ticket.populate("asset", "assetTag name assetType category status");
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) }, 201);
 }
@@ -323,6 +344,10 @@ async function updateTicket(req, res) {
       ticket.severity = severityFromPriority(req.body.priority);
     }
   }
+  if (Object.prototype.hasOwnProperty.call(req.body, "assetId")) {
+    const asset = await resolveTicketAsset(req.body.assetId, req.user);
+    ticket.asset = asset?._id || null;
+  }
   await ticket.save();
   let eventActivityId = null;
   if (ticket.priority !== previousPriority) {
@@ -375,6 +400,7 @@ async function updateTicket(req, res) {
   }
   await ticket.populate("createdBy", "name email role");
   await ticket.populate("assignedTo", "name email role");
+  await ticket.populate("asset", "assetTag name assetType category status");
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }

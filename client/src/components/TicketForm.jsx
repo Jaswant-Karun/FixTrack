@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Field, PriorityBadge, SeverityBadge } from "./ui";
 import KnowledgeSuggestions from "./KnowledgeSuggestions";
+import api, { getErrorMessage } from "../services/api";
 
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const priorities = ["Low", "Medium", "High", "Critical"];
@@ -19,6 +20,7 @@ export default function TicketForm({
   admin = false,
   allowPriority = false,
   allowAssessment = false,
+  enableAssetSelection = false,
   onSubmit,
   submitting = false,
   submitLabel = "Save changes",
@@ -28,8 +30,20 @@ export default function TicketForm({
   const [title, setTitle] = useState(initial.title || "");
   const [description, setDescription] = useState(initial.description || "");
   const [category, setCategory] = useState(initial.category || "Hardware");
+  const [assets, setAssets] = useState([]);
+  const [assetId, setAssetId] = useState(initial.asset?._id || "");
+  const [assetLoadError, setAssetLoadError] = useState("");
   const derivedPriority = IMPACT_URGENCY_MATRIX[impact]?.[urgency] || "Medium";
   const derivedSeverity = PRIORITY_TO_SEVERITY[derivedPriority] || "SEV-3";
+
+  useEffect(() => {
+    if (!enableAssetSelection) return undefined;
+    let active = true;
+    api.get("/assets/options")
+      .then(({ data }) => { if (active) setAssets(data.data.assets || []); })
+      .catch((error) => { if (active) setAssetLoadError(getErrorMessage(error)); });
+    return () => { active = false; };
+  }, [enableAssetSelection]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -77,6 +91,21 @@ export default function TicketForm({
           <Field as="textarea" label="Resolution details" name="resolutionDetails" defaultValue={initial.resolutionDetails || ""} maxLength={3000} placeholder="Resolution summary (optional)" />
         )}
       </div>
+      {enableAssetSelection && (
+        <div>
+          <Field as="select" label="Related IT asset (optional)" name="assetId" value={assetId} onChange={(event) => setAssetId(event.target.value)}>
+            <option value="">No asset linked</option>
+            {assets.map((asset) => (
+              <option key={asset._id} value={asset._id}>{asset.assetTag} · {asset.name}</option>
+            ))}
+          </Field>
+          {assetLoadError ? (
+            <p className="mt-1 text-xs text-red-600">{assetLoadError}</p>
+          ) : !assets.length ? (
+            <p className="mt-1 text-xs text-slate-500">No assignable assets are available for this account.</p>
+          ) : null}
+        </div>
+      )}
       <KnowledgeSuggestions category={category} search={`${title} ${description}`} />
       {allowAssessment && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
