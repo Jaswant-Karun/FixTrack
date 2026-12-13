@@ -461,9 +461,16 @@ async function assignTicket(req, res) {
   }
 
   let targetTeam = null;
-  if (hasTeam && teamId) {
+  if (teamId) {
     targetTeam = await Team.findById(teamId);
     if (!targetTeam) throw httpError("Team not found", 404);
+    if (hasTeam && !targetTeam.isActive) throw httpError("Tickets cannot be assigned to an inactive team", 422);
+  }
+
+  if (assignedTo && teamId) {
+    const assigneeId = assignedTo.toString();
+    const isTeamMember = targetTeam.members.some((memberId) => memberId.toString() === assigneeId);
+    if (!isTeamMember) throw httpError("Assignee must belong to the selected team", 422);
   }
 
   const assigneeChanged = hasAssignee && (ticket.assignedTo?.toString() || "") !== (assignedTo?.toString() || "");
@@ -539,6 +546,7 @@ async function claimTicket(req, res) {
       Boolean(
         await Team.exists({
           _id: ticket.team,
+          isActive: true,
           $or: [{ members: req.user._id }, { leader: req.user._id }],
         }),
       );

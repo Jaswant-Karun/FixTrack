@@ -828,8 +828,11 @@ export function AgentWorkspacePage() {
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <SlaBadge status={ticket.slaSnapshot?.overallStatus} />
+                    <span className="text-[10px] font-medium text-slate-500">
+                      {ticket.nextSlaMetric === "response" ? "Response deadline" : "Resolution deadline"}
+                    </span>
                     <SlaCountdown
-                      metric={ticket.slaSnapshot?.resolution}
+                      metric={ticket.slaSnapshot?.[ticket.nextSlaMetric]}
                       evaluatedAt={ticket.slaSnapshot?.evaluatedAt}
                       isPaused={ticket.slaSnapshot?.isPaused}
                       compact

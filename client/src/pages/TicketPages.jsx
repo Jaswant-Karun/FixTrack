@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, PauseCircle, Pencil, PlayCircle, RotateCcw, Send, ShieldCheck, Timer, Unlink, UserRound, X, XCircle } from "lucide-react";
+import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, PauseCircle, Pencil, PlayCircle, RotateCcw, Send, ShieldCheck, Sparkles, Timer, Unlink, UserRound, X, XCircle } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, SlaBadge, SlaCountdown, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
@@ -255,7 +255,13 @@ export function TicketDetailPage({ admin = false }) {
   const [ticket, setTicket] = useState(null);
   const [comments, setComments] = useState([]);
   const [activity, setActivity] = useState([]);
-  const [admins, setAdmins] = useState([]);
+  const [supportUsers, setSupportUsers] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [selectedAssignee, setSelectedAssignee] = useState("");
+  const [selectedTeam, setSelectedTeam] = useState("");
+  const [suggestion, setSuggestion] = useState(null);
+  const [assignmentSaving, setAssignmentSaving] = useState(false);
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
@@ -283,18 +289,26 @@ export function TicketDetailPage({ admin = false }) {
     setLoading(true);
     setError("");
     try {
-      const [ticketResponse, commentsResponse, activityResponse] = await Promise.all([
+      const [ticketResponse, commentsResponse, activityResponse, teamsResponse] = await Promise.all([
         api.get(`/tickets/${id}`),
         api.get(`/tickets/${id}/comments`),
         api.get(`/tickets/${id}/activity`),
+        admin ? api.get("/teams/workload") : Promise.resolve(null),
       ]);
-      setTicket(ticketResponse.data.data.ticket);
-      setResolutionDetails(ticketResponse.data.data.ticket.resolutionDetails || "");
+      const loadedTicket = ticketResponse.data.data.ticket;
+      setTicket(loadedTicket);
+      setSelectedAssignee(loadedTicket.assignedTo?._id || "");
+      setSuggestion(null);
+      setResolutionDetails(loadedTicket.resolutionDetails || "");
       setComments(commentsResponse.data.data.comments);
       setActivity(activityResponse.data.data.activity);
-      if (admin) {
-        const users = await api.get("/admin/users", { params: { role: "ADMIN", limit: 100 } });
-        setAdmins(users.data.data.users);
+      if (teamsResponse) {
+        setSupportUsers(teamsResponse.data.data.agents);
+        setTeams(teamsResponse.data.data.teams);
+        const activeTeam = teamsResponse.data.data.teams.find(
+          (team) => team._id === loadedTicket.team?._id && team.isActive,
+        );
+        setSelectedTeam(activeTeam?._id || "");
       }
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -349,14 +363,45 @@ export function TicketDetailPage({ admin = false }) {
     }
   };
 
-  const assign = async (assignedTo) => {
+  const assign = async () => {
+    setAssignmentSaving(true);
     try {
-      const { data } = await api.patch(`/tickets/${id}/assign`, { assignedTo: assignedTo || null });
+      const { data } = await api.patch(`/tickets/${id}/assign`, {
+        assignedTo: selectedAssignee || null,
+        team: selectedTeam || null,
+      });
       setTicket(data.data.ticket);
-      notify(assignedTo ? "Ticket assigned" : "Ticket unassigned");
-      load();
+      setSelectedAssignee(data.data.ticket.assignedTo?._id || "");
+      setSelectedTeam(data.data.ticket.team?._id || "");
+      setSuggestion(null);
+      notify(selectedAssignee ? "Ticket assigned" : "Ticket assignment updated");
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
+    } finally {
+      setAssignmentSaving(false);
+    }
+  };
+
+  const loadAssignmentSuggestion = async () => {
+    setSuggestionLoading(true);
+    try {
+      const { data } = await api.get("/teams/suggestions", {
+        params: {
+          ticketId: id,
+          ...(selectedTeam ? { teamId: selectedTeam } : {}),
+          category: ticket.category,
+        },
+      });
+      const result = data.data;
+      setSuggestion(result);
+      if (result.recommended?.user?._id) {
+        setSelectedAssignee(result.recommended.user._id);
+        if (result.team?._id) setSelectedTeam(result.team._id);
+      }
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSuggestionLoading(false);
     }
   };
 
@@ -680,7 +725,7 @@ export function TicketDetailPage({ admin = false }) {
           {admin && (
             <Card className="p-5">
               <h2 className="font-semibold text-navy-950">Manage ticket</h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field as="select" label="Update status" value={pendingResolve ? "Resolved" : ticket.status} onChange={(event) => updateStatus(event.target.value)}>
                   {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
                 </Field>
@@ -688,16 +733,69 @@ export function TicketDetailPage({ admin = false }) {
                   {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
                 </Field>
                 {!["Closed", "Cancelled"].includes(ticket.status) ? (
-                  <Field as="select" label="Assign to administrator" value={ticket.assignedTo?._id || ""} onChange={(event) => assign(event.target.value)}>
-                    <option value="">Unassigned</option>
-                    {admins.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
-                  </Field>
+                  <>
+                    <Field
+                      as="select"
+                      label="Assign to team"
+                      value={selectedTeam}
+                      onChange={(event) => {
+                        setSelectedTeam(event.target.value);
+                        setSuggestion(null);
+                      }}
+                    >
+                      <option value="">No team</option>
+                      {teams.filter((team) => team.isActive).map((team) => (
+                        <option key={team._id} value={team._id}>{team.name}</option>
+                      ))}
+                    </Field>
+                    <Field
+                      as="select"
+                      label="Assign to agent"
+                      value={selectedAssignee}
+                      onChange={(event) => {
+                        setSelectedAssignee(event.target.value);
+                        setSuggestion(null);
+                      }}
+                    >
+                      <option value="">Unassigned</option>
+                      {supportUsers
+                        .filter((person) => !selectedTeam || teams.find((team) => team._id === selectedTeam)?.members?.some((member) => member._id === person._id))
+                        .map((person) => (
+                          <option key={person._id} value={person._id}>{person.name} ({person.role === "ADMIN" ? "Admin" : "Agent"})</option>
+                        ))}
+                    </Field>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={loadAssignmentSuggestion}
+                        loading={suggestionLoading}
+                        disabled={suggestionLoading}
+                      >
+                        <Sparkles className="h-4 w-4" /> Suggest
+                      </Button>
+                      <Button
+                        onClick={assign}
+                        loading={assignmentSaving}
+                        disabled={assignmentSaving || suggestionLoading}
+                      >
+                        Save assignment
+                      </Button>
+                    </div>
+                  </>
                 ) : (
                   <div className="flex items-center gap-2 self-end rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
                     <UserRound className="h-4 w-4 text-slate-400" /> Assigned to {ticket.assignedTo?.name || "nobody"}
                   </div>
                 )}
               </div>
+              {suggestion && (
+                <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
+                  {suggestion.recommended
+                    ? `Suggested: ${suggestion.recommended.user.name} · ${suggestion.recommended.reason}`
+                    : "No eligible support agents are available for this assignment."}
+                  {suggestion.strategyUsed ? ` · Strategy: ${suggestion.strategyUsed.replaceAll("_", " ")}` : ""}
+                </p>
+              )}
               {ticket.status !== "Resolved" && ticket.status !== "Closed" && ticket.status !== "Cancelled" && (
                 <div className="mt-4 space-y-3">
                   <Field as="textarea" label="Resolution details (required to resolve)" value={resolutionDetails} onChange={(event) => setResolutionDetails(event.target.value)} maxLength={3000} placeholder="Describe the fix or next steps" />

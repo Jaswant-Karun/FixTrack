@@ -12,11 +12,11 @@ router.use(authenticate);
 
 const teamIdRule = param("id").isMongoId().withMessage("Team ID is invalid");
 
-router.get("/", requireRole("ADMIN", "AGENT"), asyncHandler(teamController.listTeams));
+router.get("/", requireRole("ADMIN"), asyncHandler(teamController.listTeams));
 router.get("/workload", requireRole("ADMIN"), asyncHandler(teamController.getTeamWorkload));
 router.get(
   "/suggestions",
-  requireRole("ADMIN", "AGENT"),
+  requireRole("ADMIN"),
   query("ticketId").optional({ values: "falsy" }).isMongoId().withMessage("Ticket ID is invalid"),
   query("teamId").optional({ values: "falsy" }).isMongoId().withMessage("Team ID is invalid"),
   query("category").optional({ values: "falsy" }).isIn(categories).withMessage("Category is invalid"),

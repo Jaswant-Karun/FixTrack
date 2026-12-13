@@ -181,7 +181,7 @@ describe("Phase 16 Incident Management frontend workflows", () => {
       if (url === "/tickets/inc-1") return Promise.resolve({ data: { data: { ticket: currentTicket } } });
       if (url === "/tickets/inc-1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
       if (url === "/tickets/inc-1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
-      if (url === "/admin/users") return Promise.resolve({ data: { data: { users: [adminUser] } } });
+      if (url === "/teams/workload") return Promise.resolve({ data: { data: { agents: [adminUser], teams: [] } } });
       if (url === "/incidents") {
         return Promise.resolve({
           data: { data: { tickets: [{ _id: "inc-2", ticketNumber: "FT-INC2", title: "Secondary TLS error", severity: "SEV-3" }] } },

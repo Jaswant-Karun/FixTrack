@@ -36,6 +36,7 @@ vi.mock("../services/api", async (importOriginal) => {
 
 const memberUser = { _id: "u1", name: "Avery Member", email: "avery@example.com", role: "USER" };
 const adminUser = { _id: "a1", name: "Morgan Admin", email: "morgan@example.com", role: "ADMIN" };
+const agentUser = { _id: "g1", name: "Riley Agent", email: "riley@example.com", role: "AGENT" };
 
 function renderWithProviders(ui, { initialEntries = ["/"] } = {}) {
   return render(
@@ -325,6 +326,38 @@ describe("ticket and admin frontend workflows", () => {
       }
       if (url === "/tickets/t1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
       if (url === "/tickets/t1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      if (url === "/teams/workload") {
+        return Promise.resolve({
+          data: {
+            data: {
+              agents: [adminUser, agentUser],
+              teams: [
+                {
+                  _id: "team1",
+                  name: "Software Support",
+                  isActive: true,
+                  assignmentStrategy: "least_loaded",
+                  members: [agentUser],
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (url === "/teams/suggestions") {
+        return Promise.resolve({
+          data: {
+            data: {
+              strategyUsed: "least_loaded",
+              team: { _id: "team1", name: "Software Support" },
+              recommended: {
+                user: agentUser,
+                reason: "0 active tickets · Software Support",
+              },
+            },
+          },
+        });
+      }
       if (url === "/admin/users") {
         return Promise.resolve({
           data: {
@@ -341,7 +374,7 @@ describe("ticket and admin frontend workflows", () => {
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
     put.mockResolvedValue({ data: { data: { ticket: { _id: "t1", priority: "Critical", status: "Open" } } } });
-    patch.mockResolvedValue({ data: { data: { ticket: { _id: "t1", assignedTo: adminUser }, user: { ...memberUser, role: "ADMIN" } } } });
+    patch.mockResolvedValue({ data: { data: { ticket: { _id: "t1", assignedTo: agentUser, team: { _id: "team1" } }, user: { ...memberUser, role: "ADMIN" } } } });
 
     const { unmount } = renderWithProviders(
       <Routes>
@@ -354,8 +387,17 @@ describe("ticket and admin frontend workflows", () => {
     await user.selectOptions(screen.getByLabelText("Priority"), "Critical");
     await waitFor(() => expect(put).toHaveBeenCalledWith("/tickets/t1", { priority: "Critical" }));
 
-    await user.selectOptions(screen.getByLabelText("Assign to administrator"), "a1");
-    await waitFor(() => expect(patch).toHaveBeenCalledWith("/tickets/t1/assign", { assignedTo: "a1" }));
+    await user.selectOptions(await screen.findByLabelText("Assign to team"), "team1");
+    await user.click(screen.getByRole("button", { name: /Suggest/i }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/teams/suggestions", {
+      params: { ticketId: "t1", teamId: "team1", category: "Software" },
+    }));
+    expect(await screen.findByText(/Suggested: Riley Agent/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save assignment" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/tickets/t1/assign", {
+      assignedTo: "g1",
+      team: "team1",
+    }));
 
     unmount();
     renderWithProviders(<UserManagementPage />);

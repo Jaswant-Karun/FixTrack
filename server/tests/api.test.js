@@ -9,6 +9,7 @@ const app = require("../app");
 const connectDatabase = require("../config/db");
 const User = require("../models/User");
 const { Ticket } = require("../models/Ticket");
+const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
 
@@ -876,5 +877,170 @@ describe("incident management workflows", () => {
         "reopened",
       ]),
     );
+  });
+});
+
+describe("team and agent workflows", () => {
+  it("restricts team administration and reports workload from actual tickets", async () => {
+    const owner = await createUser({ name: "Team Ticket Owner" });
+    const agent = await createUser({ name: "Team Agent", role: "AGENT" });
+    const secondAgent = await createUser({ name: "Second Agent", role: "AGENT" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const agentCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: agent.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+
+    const deniedCreate = await request(app)
+      .post("/api/teams")
+      .set("Cookie", ownerCookie)
+      .send({ name: "Unauthorized team" });
+    const invalidMember = await request(app)
+      .post("/api/teams")
+      .set("Cookie", adminCookie)
+      .send({ name: "Invalid roster", members: [owner.id] });
+    const created = await request(app)
+      .post("/api/teams")
+      .set("Cookie", adminCookie)
+      .send({
+        name: "Network Support",
+        categories: ["Network"],
+        members: [agent.id],
+        leader: agent.id,
+        assignmentStrategy: "round_robin",
+      });
+
+    expect(deniedCreate.status).toBe(403);
+    expect(invalidMember.status).toBe(422);
+    expect(created.status).toBe(201);
+    const teamId = created.body.data.team._id;
+
+    const added = await request(app)
+      .post(`/api/teams/${teamId}/members`)
+      .set("Cookie", adminCookie)
+      .send({ userId: secondAgent.id });
+    const leaderChanged = await request(app)
+      .patch(`/api/teams/${teamId}/leader`)
+      .set("Cookie", adminCookie)
+      .send({ leader: secondAgent.id });
+    const removed = await request(app)
+      .delete(`/api/teams/${teamId}/members/${agent.id}`)
+      .set("Cookie", adminCookie);
+    expect(added.status).toBe(200);
+    expect(leaderChanged.body.data.team.leader._id).toBe(secondAgent.id);
+    expect(removed.body.data.team.members.map((member) => member._id)).toEqual([secondAgent.id]);
+
+    const createdAt = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    await Ticket.create({
+      title: "Assigned active network issue",
+      description: "An active ticket assigned to the team agent for workload reporting.",
+      category: "Network",
+      priority: "Critical",
+      status: "In Progress",
+      createdBy: owner._id,
+      assignedTo: secondAgent._id,
+      team: teamId,
+      createdAt,
+    });
+    await Ticket.create({
+      title: "Unassigned network issue",
+      description: "An active team ticket that has not been assigned to an agent.",
+      category: "Network",
+      status: "Open",
+      createdBy: owner._id,
+      team: teamId,
+    });
+    await Ticket.create({
+      title: "Resolved network issue",
+      description: "A historical team ticket with a recorded resolution time.",
+      category: "Network",
+      status: "Resolved",
+      createdBy: owner._id,
+      assignedTo: secondAgent._id,
+      team: teamId,
+      createdAt,
+      resolvedAt: new Date(createdAt.getTime() + 2 * 60 * 60 * 1000),
+    });
+
+    const workload = await request(app).get("/api/teams/workload").set("Cookie", adminCookie);
+    const suggestion = await request(app)
+      .get("/api/teams/suggestions")
+      .set("Cookie", adminCookie)
+      .query({ teamId, category: "Network" });
+    const agentWorkspace = await request(app)
+      .get("/api/agent/workspace")
+      .set(
+        "Cookie",
+        (
+          await request(app)
+            .post("/api/auth/login")
+            .send({ email: secondAgent.email, password: "correct-horse-battery" })
+        ).headers["set-cookie"],
+      );
+    const agentWorkloadDenied = await request(app).get("/api/teams/workload").set("Cookie", agentCookie);
+    const suggestionsDenied = await request(app)
+      .get("/api/teams/suggestions")
+      .set("Cookie", agentCookie)
+      .query({ category: "Network" });
+    const result = workload.body.data;
+    const teamStats = result.teams.find((team) => team._id === teamId).workload;
+    const agentStats = result.agents.find((person) => person._id === secondAgent.id).workload;
+
+    expect(workload.status).toBe(200);
+    expect(teamStats).toMatchObject({ activeTotal: 2, unassignedActive: 1, resolvedCount: 1, avgResolutionHours: 2 });
+    expect(agentStats).toMatchObject({ activeTotal: 1, resolvedCount: 1, avgResolutionHours: 2 });
+    expect(suggestion.body.data).toMatchObject({
+      strategyUsed: "round_robin",
+      recommended: { user: { _id: secondAgent.id } },
+    });
+    expect(agentWorkspace.body.data.workloadSummary).toMatchObject({ activeTotal: 1, criticalActive: 1 });
+    expect(agentWorkspace.body.data.myAssignedTickets).toHaveLength(1);
+    expect(agentWorkloadDenied.status).toBe(403);
+    expect(suggestionsDenied.status).toBe(403);
+  });
+
+  it("rejects assignment to users outside the team and inactive teams", async () => {
+    const owner = await createUser();
+    const agent = await createUser({ role: "AGENT", name: "Eligible Agent" });
+    const otherAgent = await createUser({ role: "AGENT", name: "Outside Agent" });
+    const team = await Team.create({
+      name: "Eligible Team",
+      members: [agent._id],
+      createdBy: admin._id,
+    });
+    const ticket = await createTicket(owner);
+    const nonMemberAssignment = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ team: team.id, assignedTo: otherAgent.id });
+    const regularUserAssignment = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ team: team.id, assignedTo: owner.id });
+
+    team.isActive = false;
+    await team.save();
+    const inactiveTeamAssignment = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ team: team.id });
+    team.isActive = true;
+    await team.save();
+    const validAssignment = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ team: team.id, assignedTo: agent.id });
+
+    expect(nonMemberAssignment.status).toBe(422);
+    expect(regularUserAssignment.status).toBe(422);
+    expect(inactiveTeamAssignment.status).toBe(422);
+    expect(validAssignment.status).toBe(200);
+    expect(validAssignment.body.data.ticket.assignedTo._id).toBe(agent.id);
+    expect(validAssignment.body.data.ticket.team._id).toBe(team.id);
   });
 });

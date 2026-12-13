@@ -130,7 +130,7 @@ describe("Phase 17 Service Request Catalog frontend workflows", () => {
       if (url === "/tickets/sr-1") return Promise.resolve({ data: { data: { ticket: requestTicket } } });
       if (url === "/tickets/sr-1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
       if (url === "/tickets/sr-1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
-      if (url === "/admin/users") return Promise.resolve({ data: { data: { users: [adminUser] } } });
+      if (url === "/teams/workload") return Promise.resolve({ data: { data: { agents: [adminUser], teams: [] } } });
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
     patch.mockImplementation((_url, body) => {

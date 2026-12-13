@@ -84,12 +84,25 @@ async function agentWorkspace(req, res) {
   }
   const slaComplianceRate = slaMeasured > 0 ? Number(((slaMet / slaMeasured) * 100).toFixed(1)) : null;
 
-  const upcomingSlaDeadlines = [...enrichedAssigned]
-    .filter((t) => t.slaSnapshot?.resolution?.dueAt || t.slaSnapshot?.response?.dueAt)
+  const upcomingSlaDeadlines = enrichedAssigned
+    .map((ticket) => {
+      if (ticket.slaSnapshot?.isPaused) return null;
+      const candidates = ["response", "resolution"]
+        .map((metric) => ({ metric, value: ticket.slaSnapshot?.[metric] }))
+        .filter(
+          ({ value }) =>
+            value?.dueAt &&
+            new Date(value.dueAt) > now &&
+            !["Met", "Stopped", "Paused"].includes(value.status),
+        )
+        .sort((a, b) => new Date(a.value.dueAt) - new Date(b.value.dueAt));
+      return candidates.length ? { ...ticket, nextSlaMetric: candidates[0].metric } : null;
+    })
+    .filter(Boolean)
     .sort((a, b) => {
-      const aDue = new Date(a.slaSnapshot.resolution?.dueAt || a.slaSnapshot.response?.dueAt).getTime();
-      const bDue = new Date(b.slaSnapshot.resolution?.dueAt || b.slaSnapshot.response?.dueAt).getTime();
-      return aDue - bDue;
+      const aDue = a.slaSnapshot[a.nextSlaMetric].dueAt;
+      const bDue = b.slaSnapshot[b.nextSlaMetric].dueAt;
+      return new Date(aDue) - new Date(bDue);
     })
     .slice(0, 8);
 
