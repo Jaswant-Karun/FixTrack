@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Bug, Check, Clock3, Link2, Plus, Unlink } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bug, Check, Clock3, Link2, Plus, Search, Unlink } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Button,
@@ -262,6 +262,9 @@ export function ProblemDetailPage({ base = "/agent/problems", ticketBase = "/age
   const [problem, setProblem] = useState(null);
   const [activity, setActivity] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
+  const [incidentSearch, setIncidentSearch] = useState("");
+  const [incidentResults, setIncidentResults] = useState(null);
+  const [searchingIncidents, setSearchingIncidents] = useState(false);
   const [owners, setOwners] = useState([]);
   const [form, setForm] = useState(null);
   const [note, setNote] = useState("");
@@ -347,12 +350,30 @@ export function ProblemDetailPage({ base = "/agent/problems", ticketBase = "/age
     setSaving(true);
     try {
       await api.post(`/problems/${id}/incidents`, { incidentId: incident._id });
+      setIncidentResults((current) => current?.filter((item) => item._id !== incident._id) ?? null);
       notify(`${incident.ticketNumber} linked to this problem`);
       await load();
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const searchIncidents = async (event) => {
+    event.preventDefault();
+    const search = incidentSearch.trim();
+    if (search.length < 2) return;
+    setSearchingIncidents(true);
+    try {
+      const { data } = await api.get("/problems/incidents", {
+        params: { problemId: id, search, limit: 10 },
+      });
+      setIncidentResults(data.data.incidents);
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSearchingIncidents(false);
     }
   };
 
@@ -473,6 +494,34 @@ export function ProblemDetailPage({ base = "/agent/problems", ticketBase = "/age
               <h2 className="font-semibold text-navy-950">Confirmed related incidents</h2>
             </div>
             <p className="mt-1 text-xs leading-5 text-slate-500">Only incidents explicitly linked by support staff appear here.</p>
+            <form className="mt-4 flex items-end gap-2" onSubmit={searchIncidents}>
+              <Field
+                label="Find another incident"
+                value={incidentSearch}
+                onChange={(event) => setIncidentSearch(event.target.value)}
+                minLength={2}
+                maxLength={120}
+                placeholder="Ticket number or keywords"
+                required
+              />
+              <Button type="submit" variant="secondary" loading={searchingIncidents} disabled={searchingIncidents || incidentSearch.trim().length < 2}>
+                <Search className="h-4 w-4" /><span className="sr-only">Search incidents</span>
+              </Button>
+            </form>
+            {incidentResults && (
+              <div className="mt-3 space-y-2">
+                {incidentResults.map((incident) => (
+                  <div key={incident._id} className="rounded-lg border border-slate-200 p-3">
+                    <p className="text-sm font-semibold text-slate-800">{incident.ticketNumber} · {incident.title}</p>
+                    <p className="mt-1 text-xs text-slate-500">{incident.status} · {incident.category} · {incident.priority}</p>
+                    <Button className="mt-2 w-full" onClick={() => confirmLink(incident)} disabled={saving}>
+                      <Link2 className="h-4 w-4" /> Confirm incident link
+                    </Button>
+                  </div>
+                ))}
+                {!incidentResults.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">No unlinked incidents match your search.</p>}
+              </div>
+            )}
             <div className="mt-4 space-y-2">
               {problem.linkedIncidents?.map((incident) => (
                 <div key={incident._id} className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">

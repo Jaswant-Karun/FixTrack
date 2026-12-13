@@ -91,14 +91,14 @@ async function listProblems(req, res) {
 
 async function getProblemSummary(_req, res) {
   const incidentTypeFilter = { $or: [{ type: "Incident" }, { type: { $exists: false } }] };
-  const [total, open, investigating, knownErrors, resolved, closed, linkedIncidentIds, incidentCount] = await Promise.all([
+  const [total, open, investigating, knownErrors, resolved, closed, linkedIncidentRows, incidentCount] = await Promise.all([
     Problem.countDocuments(),
     Problem.countDocuments({ status: "Open" }),
     Problem.countDocuments({ status: "Investigating" }),
     Problem.countDocuments({ status: "Known Error" }),
     Problem.countDocuments({ status: "Resolved" }),
     Problem.countDocuments({ status: "Closed" }),
-    Problem.distinct("linkedIncidents"),
+    Problem.aggregate([{ $unwind: "$linkedIncidents" }, { $group: { _id: "$linkedIncidents" } }]),
     Ticket.countDocuments(incidentTypeFilter),
   ]);
   return sendSuccess(res, {
@@ -108,8 +108,8 @@ async function getProblemSummary(_req, res) {
     knownErrors,
     resolved,
     closed,
-    linkedIncidentCount: linkedIncidentIds.length,
-    unlinkedIncidentCount: Math.max(0, incidentCount - linkedIncidentIds.length),
+    linkedIncidentCount: linkedIncidentRows.length,
+    unlinkedIncidentCount: Math.max(0, incidentCount - linkedIncidentRows.length),
   });
 }
 
@@ -169,6 +169,37 @@ async function suggestRelatedIncidents(req, res) {
   return sendSuccess(res, { suggestions, keywords });
 }
 
+async function listLinkableIncidents(req, res) {
+  const page = Number(req.query.page) || 1;
+  const limit = Number(req.query.limit) || 10;
+  const filters = [
+    await incidentAccessFilter(req.user),
+    { $or: [{ type: "Incident" }, { type: { $exists: false } }] },
+  ];
+  if (req.query.category) filters.push({ category: req.query.category });
+  if (req.query.search?.trim()) {
+    const expression = new RegExp(req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filters.push({
+      $or: [{ ticketNumber: expression }, { title: expression }, { description: expression }],
+    });
+  }
+  if (req.query.problemId) {
+    const problem = await Problem.findById(req.query.problemId).select("linkedIncidents");
+    if (!problem) throw httpError("Problem record not found", 404);
+    filters.push({ _id: { $nin: problem.linkedIncidents } });
+  }
+  const filter = { $and: filters };
+  const [incidents, total] = await Promise.all([
+    Ticket.find(filter)
+      .select(incidentProjection)
+      .sort({ updatedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    Ticket.countDocuments(filter),
+  ]);
+  return sendSuccess(res, { incidents }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
+}
+
 async function createProblem(req, res) {
   const owner = await validateOwner(req.body.owner);
   const problem = await Problem.create({
@@ -216,13 +247,14 @@ async function updateProblem(req, res) {
   const nextRootCause = req.body.rootCause ?? problem.rootCause;
   const nextPermanentResolution = req.body.permanentResolution ?? problem.permanentResolution;
   const nextClosureDetails = req.body.closureDetails ?? problem.closureDetails;
-  if (req.body.status === "Known Error" && !nextRootCause.trim()) {
+  const nextStatus = req.body.status ?? problem.status;
+  if (nextStatus === "Known Error" && !nextRootCause.trim()) {
     throw httpError("Record the root cause before marking this as a known error", 422);
   }
-  if (req.body.status === "Resolved" && !nextPermanentResolution.trim()) {
+  if (nextStatus === "Resolved" && !nextPermanentResolution.trim()) {
     throw httpError("Record the permanent resolution before resolving this problem", 422);
   }
-  if (req.body.status === "Closed" && !nextClosureDetails.trim()) {
+  if (nextStatus === "Closed" && !nextClosureDetails.trim()) {
     throw httpError("Closure details are required before closing this problem", 422);
   }
 
@@ -306,6 +338,8 @@ async function updateProblem(req, res) {
 async function addInvestigationNote(req, res) {
   const problem = await Problem.findById(req.params.id);
   if (!problem) throw httpError("Problem record not found", 404);
+  problem.updatedAt = new Date();
+  await problem.save();
   const activity = await writeProblemActivity(
     problem._id,
     req.user._id,
@@ -378,6 +412,7 @@ module.exports = {
   getProblemSummary,
   listProblemOwners,
   suggestRelatedIncidents,
+  listLinkableIncidents,
   createProblem,
   getProblem,
   updateProblem,

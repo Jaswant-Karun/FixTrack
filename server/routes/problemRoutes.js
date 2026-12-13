@@ -36,6 +36,16 @@ router.get(
   validate,
   asyncHandler(controller.suggestRelatedIncidents),
 );
+router.get(
+  "/incidents",
+  query("page").optional().isInt({ min: 1 }).withMessage("Page must be a positive integer"),
+  query("limit").optional().isInt({ min: 1, max: 20 }).withMessage("Limit must be between 1 and 20"),
+  query("category").optional().isIn(categories).withMessage("Category is invalid"),
+  query("search").optional().trim().isLength({ max: 120 }).withMessage("Search cannot exceed 120 characters"),
+  query("problemId").optional().isMongoId().withMessage("Problem ID is invalid"),
+  validate,
+  asyncHandler(controller.listLinkableIncidents),
+);
 router.post(
   "/",
   titleRule,

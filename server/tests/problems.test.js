@@ -113,6 +113,15 @@ describe("Problem management", () => {
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const problemId = created.body.data.problem._id;
 
+    const linkableIncidents = await request(app)
+      .get("/api/problems/incidents")
+      .set("Cookie", agentCookie)
+      .query({ problemId, search: "Laptop display" });
+    expect(linkableIncidents.status).toBe(200);
+    expect(linkableIncidents.body.data.incidents.map((ticket) => ticket._id)).toEqual([
+      accessibleIncident._id.toString(),
+    ]);
+
     const suggestions = await request(app)
       .get("/api/problems/suggestions")
       .set("Cookie", agentCookie)
@@ -199,6 +208,18 @@ describe("Problem management", () => {
     expect(updated.status).toBe(200);
     expect(updated.body.data.problem.owner._id).toBe(admin._id.toString());
 
+    const clearedKnownCause = await request(app)
+      .patch(`/api/problems/${problemId}`)
+      .set("Cookie", agentCookie)
+      .send({ rootCause: "" });
+    expect(clearedKnownCause.status).toBe(422);
+
+    const prematureResolution = await request(app)
+      .patch(`/api/problems/${problemId}`)
+      .set("Cookie", agentCookie)
+      .send({ status: "Resolved" });
+    expect(prematureResolution.status).toBe(422);
+
     const prematureClose = await request(app)
       .patch(`/api/problems/${problemId}`)
       .set("Cookie", adminCookie)
@@ -227,6 +248,8 @@ describe("Problem management", () => {
       .delete(`/api/problems/${problemId}/incidents/${incident._id}`)
       .set("Cookie", agentCookie);
     expect(unlinked.status).toBe(200);
+    const afterUnlink = await request(app).get(`/api/problems/${problemId}`).set("Cookie", agentCookie);
+    expect(afterUnlink.body.data.problem.linkedIncidents).toHaveLength(0);
     const summary = await request(app).get("/api/problems/summary").set("Cookie", adminCookie);
     expect(summary.body.data).toMatchObject({ total: 1, closed: 1, linkedIncidentCount: 0 });
   });

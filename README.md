@@ -145,6 +145,7 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `GET` | `/api/problems` and `/api/problems/summary` | `AGENT`/`ADMIN` | Search and paginate investigations; view live status and unlinked-incident counts |
 | `GET` | `/api/problems/owners` | `AGENT`/`ADMIN` | List valid support-user owners |
 | `GET` | `/api/problems/suggestions` | `AGENT`/`ADMIN` | Find historical incidents by category and shared text keywords; suggestions remain unconfirmed |
+| `GET` | `/api/problems/incidents` | `AGENT`/`ADMIN` | Search incidents available to the signed-in support user for explicit linking |
 | `POST` / `GET` / `PATCH` | `/api/problems` and `/api/problems/:id` | `AGENT`/`ADMIN` | Create, retrieve, and update investigations; closure requires closure details |
 | `POST` | `/api/problems/:id/notes` | `AGENT`/`ADMIN` | Append a timestamped investigation note |
 | `POST` / `DELETE` | `/api/problems/:id/incidents` and `/api/problems/:id/incidents/:incidentId` | `AGENT`/`ADMIN` | Explicitly confirm or remove incident links; agents are scoped to incidents they can access |
