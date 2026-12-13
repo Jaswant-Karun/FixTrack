@@ -46,7 +46,7 @@ async function incidentAccessFilter(user) {
 }
 
 async function validateOwner(ownerId) {
-  if (ownerId === null || ownerId === "") return null;
+  if (ownerId === undefined || ownerId === null || ownerId === "") return null;
   const owner = await User.findById(ownerId).select("name email role");
   if (!owner || !["AGENT", "ADMIN"].includes(owner.role)) {
     throw httpError("Problem owner must be an existing agent or administrator", 422);

@@ -95,7 +95,7 @@ describe("Problem management", () => {
       .post("/api/problems")
       .set("Cookie", agentCookie)
       .send(problemPayload({ owner: agent._id.toString() }));
-    expect(created.status).toBe(201);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(created.body.data.problem.problemNumber).toMatch(/^PRB-/);
     expect(created.body.data.problem.status).toBe("Open");
     expect(created.body.data.problem.rootCause).toBe("");
@@ -110,7 +110,7 @@ describe("Problem management", () => {
       .post("/api/problems")
       .set("Cookie", agentCookie)
       .send(problemPayload());
-    expect(created.status).toBe(201);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
     const problemId = created.body.data.problem._id;
 
     const suggestions = await request(app)
