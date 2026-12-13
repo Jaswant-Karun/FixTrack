@@ -809,7 +809,13 @@ async function exportReport(req, res, next) {
       console.error("Report CSV stream failed", error);
     }
   } catch (error) {
-    if (reportCursor) await reportCursor.close();
+    if (reportCursor) {
+      try {
+        await reportCursor.close();
+      } catch (closeError) {
+        console.error("Could not close report cursor after export failure", closeError);
+      }
+    }
     return next(error);
   }
 }

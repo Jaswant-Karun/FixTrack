@@ -222,12 +222,17 @@ describe("advanced administrative reports", () => {
       .set("Cookie", adminCookie)
       .query({ from: "2026-06-12", to: "2026-06-10" });
     const forbidden = await request(app).get("/api/admin/reports").set("Cookie", userCookie);
+    const forbiddenExport = await request(app)
+      .get("/api/admin/reports/export")
+      .set("Cookie", userCookie)
+      .query({ report: "ticket-volume" });
 
     expect(filtered.status).toBe(200);
     expect(filtered.body.data.summary.ticketsCreated).toBe(1);
     expect(filtered.body.data.priorityDistribution).toEqual([{ priority: "Critical", count: 1 }]);
     expect(reversedDates.status).toBe(422);
     expect(forbidden.status).toBe(403);
+    expect(forbiddenExport.status).toBe(403);
   });
 
   it("streams each report CSV from its matching database query and neutralizes spreadsheet formulas", async () => {
@@ -246,6 +251,10 @@ describe("advanced administrative reports", () => {
       .get("/api/admin/reports/export")
       .set("Cookie", adminCookie)
       .query({ report: "asset-inventory", from: "2026-06-10", to: "2026-06-12" });
+    const volumeResponse = await request(app)
+      .get("/api/admin/reports/export")
+      .set("Cookie", adminCookie)
+      .query({ report: "ticket-volume", from: "2026-06-10", to: "2026-06-12" });
     const feedbackResponse = await request(app)
       .get("/api/admin/reports/export")
       .set("Cookie", adminCookie)
@@ -256,10 +265,36 @@ describe("advanced administrative reports", () => {
         $lte: new Date("2026-06-12T23:59:59.999Z"),
       },
     });
+    const actualVolume = await Ticket.aggregate([
+      {
+        $match: {
+          createdAt: {
+            $gte: new Date("2026-06-10T00:00:00.000Z"),
+            $lte: new Date("2026-06-12T23:59:59.999Z"),
+          },
+        },
+      },
+      {
+        $group: {
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "UTC" } },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    const exportedVolume = volumeResponse.text
+      .split("\r\n")
+      .slice(1)
+      .filter(Boolean)
+      .map((line) => {
+        const [, period, count] = line.match(/^"([^"]+)","(\d+)"$/);
+        return { period, count: Number(count) };
+      });
 
     expect(assetsResponse.text).toContain("\"'=ASSET-1\"");
     expect(assetsResponse.text).toContain("\"'=HYPERLINK(\"\"https://example.test\"\",\"\"open\"\")\"");
     expect(assetsResponse.text.split("\r\n").filter(Boolean)).toHaveLength(actualAssets + 1);
+    expect(exportedVolume).toEqual(actualVolume.map((row) => ({ period: row._id, count: row.count })));
     expect(feedbackResponse.text).toContain("\"'=1+1\"");
   });
 });
