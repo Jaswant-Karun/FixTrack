@@ -3,6 +3,8 @@ import { Button, Card, ConfirmDialog, DashboardSkeleton, EmptyState, ErrorState,
 import api, { cleanParams, getErrorMessage } from "../services/api";
 import { useToast } from "../context/ToastContext";
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Cell,
   Legend,
@@ -152,75 +154,210 @@ export function UserManagementPage() {
 export function AnalyticsPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const load = useCallback(async () => {
+  const [draftRange, setDraftRange] = useState({ createdFrom: "", createdTo: "" });
+  const [activeRange, setActiveRange] = useState({ createdFrom: "", createdTo: "" });
+
+  const load = useCallback(async (range = activeRange) => {
     setError("");
     try {
-      const response = await api.get("/admin/analytics");
+      const response = await api.get("/admin/analytics", { params: cleanParams(range) });
       setData(response.data.data);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     }
-  }, []);
+  }, [activeRange]);
 
   useEffect(() => { load(); }, [load]);
-  if (error && !data) return <ErrorState message={error} onRetry={load} />;
-  if (!data) return <DashboardSkeleton cards={3} />;
+  if (error && !data) return <ErrorState message={error} onRetry={() => load()} />;
+  if (!data) return <DashboardSkeleton cards={6} />;
+
+  const summary = data.summary || {
+    total: 0,
+    open: 0,
+    inProgress: 0,
+    resolved: 0,
+    closed: 0,
+    critical: 0,
+    avgResolutionHours: null,
+    resolvedWithDurationCount: 0,
+  };
+  const avgResolutionDisplay =
+    summary.avgResolutionHours !== null && summary.avgResolutionHours !== undefined
+      ? `${summary.avgResolutionHours} hrs`
+      : "Unavailable";
+  const avgResolutionHint =
+    summary.avgResolutionHours !== null && summary.avgResolutionHours !== undefined
+      ? `Based on ${summary.resolvedWithDurationCount} resolved ${summary.resolvedWithDurationCount === 1 ? "ticket" : "tickets"}`
+      : "No resolved timestamps yet";
+
+  const applyRange = (event) => {
+    event.preventDefault();
+    setActiveRange({ ...draftRange });
+  };
+
+  const resetRange = () => {
+    const cleared = { createdFrom: "", createdTo: "" };
+    setDraftRange(cleared);
+    setActiveRange(cleared);
+  };
+
+  const kpis = [
+    ["Total tickets", summary.total],
+    ["Open", summary.open],
+    ["In progress", summary.inProgress],
+    ["Resolved", summary.resolved],
+    ["Closed", summary.closed],
+    ["Critical priority", summary.critical],
+  ];
 
   return (
     <>
-      <PageHeader eyebrow="Administration" title="Analytics" description="Ticket trends and distributions calculated from FixTrack records." />
-      {error && <div className="mb-4"><ErrorState message={error} onRetry={load} /></div>}
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_0.8fr]">
+      <PageHeader eyebrow="Administration" title="Analytics" description="Live metrics, trends, and workload calculated directly from MongoDB aggregations." />
+      <Card className="mb-5 p-4">
+        <form onSubmit={applyRange} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+          <Field
+            type="date"
+            label="Created from"
+            value={draftRange.createdFrom}
+            onChange={(event) => setDraftRange((current) => ({ ...current, createdFrom: event.target.value }))}
+          />
+          <Field
+            type="date"
+            label="Created to"
+            value={draftRange.createdTo}
+            onChange={(event) => setDraftRange((current) => ({ ...current, createdTo: event.target.value }))}
+          />
+          <Button type="submit">Apply range</Button>
+          {(activeRange.createdFrom || activeRange.createdTo) && (
+            <Button type="button" variant="secondary" onClick={resetRange}>Reset</Button>
+          )}
+        </form>
+      </Card>
+      {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load()} /></div>}
+      <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        {kpis.map(([label, value]) => (
+          <Card key={label} className="p-4">
+            <p className="text-xs font-medium text-slate-500">{label}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-navy-950">{value}</p>
+          </Card>
+        ))}
+        <Card className="p-4">
+          <p className="text-xs font-medium text-slate-500">Avg resolution time</p>
+          <p className={`mt-2 text-2xl font-semibold tracking-tight ${summary.avgResolutionHours === null ? "text-slate-400" : "text-navy-950"}`}>
+            {avgResolutionDisplay}
+          </p>
+          <p className="mt-1 text-[11px] text-slate-400">{avgResolutionHint}</p>
+        </Card>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5">
-          <h2 className="font-semibold text-navy-950">Tickets created per day</h2>
-          <p className="mt-1 text-xs text-slate-500">Last 30 days · actual ticket creation counts</p>
-          {data.ticketsByDay.length ? (
-            <div className="mt-5 h-80">
+          <h2 className="font-semibold text-navy-950">Ticket creation trends</h2>
+          <p className="mt-1 text-xs text-slate-500">Tickets created per day from MongoDB</p>
+          {data.ticketsByDay?.length ? (
+            <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.ticketsByDay} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
                   <CartesianGrid stroke="#eef2f7" vertical={false} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="count" name="Tickets" stroke="#3978e8" strokeWidth={3} dot={{ fill: "#3978e8", r: 3 }} activeDot={{ r: 5 }} />
+                  <Tooltip /><Legend />
+                  <Line type="monotone" dataKey="count" name="Created" stroke="#3978e8" strokeWidth={3} dot={{ fill: "#3978e8", r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
-          ) : <EmptyState title="No tickets in the last 30 days" description="Daily ticket trends will appear when requests are created." />}
+          ) : <EmptyState title="No creation data" description="Daily creation trends appear once tickets exist in this range." />}
         </Card>
         <Card className="p-5">
-          <h2 className="font-semibold text-navy-950">Priority distribution</h2>
-          <p className="mt-1 text-xs text-slate-500">All tickets by recorded priority</p>
-          {data.priorities.length ? (
+          <h2 className="font-semibold text-navy-950">Resolution trends</h2>
+          <p className="mt-1 text-xs text-slate-500">Tickets resolved per day (with resolution timestamps)</p>
+          {data.resolutionsByDay?.length ? (
+            <div className="mt-4 h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={data.resolutionsByDay} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
+                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip /><Legend />
+                  <Line type="monotone" dataKey="count" name="Resolved" stroke="#10b981" strokeWidth={3} dot={{ fill: "#10b981", r: 3 }} activeDot={{ r: 5 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <EmptyState title="No resolution trend data" description="Resolution trends appear after tickets are resolved." />}
+        </Card>
+        <Card className="p-5">
+          <h2 className="font-semibold text-navy-950">Tickets by status</h2>
+          <p className="mt-1 text-xs text-slate-500">Distribution across workflow states</p>
+          {data.statuses?.length ? (
             <div className="mt-3 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={data.priorities} dataKey="value" nameKey="name" innerRadius={55} outerRadius={92} paddingAngle={3}>
+                  <Pie data={data.statuses} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={3}>
+                    {data.statuses.map((entry, index) => <Cell key={entry.name} fill={colors[index % colors.length]} />)}
+                  </Pie>
+                  <Tooltip /><Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <EmptyState title="No status data" description="Status distribution will appear after tickets are created." />}
+        </Card>
+        <Card className="p-5">
+          <h2 className="font-semibold text-navy-950">Tickets by priority</h2>
+          <p className="mt-1 text-xs text-slate-500">Distribution by severity level</p>
+          {data.priorities?.length ? (
+            <div className="mt-3 h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={data.priorities} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={3}>
                     {data.priorities.map((entry, index) => <Cell key={entry.name} fill={colors[index % colors.length]} />)}
                   </Pie>
                   <Tooltip /><Legend />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-          ) : <EmptyState title="No priority data yet" description="Priority breakdown will appear after tickets are created." />}
+          ) : <EmptyState title="No priority data" description="Priority breakdown will appear after tickets are created." />}
+        </Card>
+        <Card className="p-5">
+          <h2 className="font-semibold text-navy-950">Tickets by category</h2>
+          <p className="mt-1 text-xs text-slate-500">Volume across service categories</p>
+          {data.categories?.length ? (
+            <div className="mt-4 h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.categories} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
+                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip /><Legend />
+                  <Bar dataKey="value" name="Tickets" fill="#3978e8" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <EmptyState title="No category data" description="Category counts will appear after tickets are created." />}
+        </Card>
+        <Card className="p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="font-semibold text-navy-950">Support staff workload</h2>
+              <p className="mt-1 text-xs text-slate-500">Active Open and In Progress tickets per assignee</p>
+            </div>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+              Unassigned active: {data.unassigned ?? 0}
+            </span>
+          </div>
+          {data.workload?.length ? (
+            <div className="mt-4 h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.workload} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
+                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip /><Legend />
+                  <Bar dataKey="count" name="Active tickets" fill="#17264a" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <EmptyState title="No assigned active workload" description="Assigned Open or In Progress tickets appear here." />}
         </Card>
       </div>
-      <Card className="mt-5 overflow-hidden">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="font-semibold text-navy-950">Status totals</h2>
-          <p className="mt-1 text-xs text-slate-500">Current ticket counts grouped by status</p>
-        </div>
-        {data.statuses.length ? (
-          <div className="grid divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5">
-            {data.statuses.map((item) => (
-              <div key={item.name} className="px-5 py-5 sm:border-r sm:border-slate-100">
-                <p className="text-xs font-medium text-slate-500">{item.name}</p>
-                <p className="mt-2 text-2xl font-semibold text-navy-950">{item.value}</p>
-              </div>
-            ))}
-          </div>
-        ) : <EmptyState title="No ticket status data" description="There is nothing to report yet." />}
-      </Card>
     </>
   );
 }

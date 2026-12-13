@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastProvider } from "../context/ToastContext";
 import { CreateTicketPage, TicketDetailPage, TicketListPage } from "../pages/TicketPages";
-import { UserManagementPage } from "../pages/AdminPages";
+import { AnalyticsPage, UserManagementPage } from "../pages/AdminPages";
 import { AdminDashboard, UserDashboard } from "../pages/DashboardPages";
 
 const { get, post, put, patch, del } = vi.hoisted(() => ({
@@ -542,5 +542,50 @@ describe("ticket and admin frontend workflows", () => {
     await waitFor(() => expect(get).toHaveBeenLastCalledWith("/tickets", {
       params: { page: 1, limit: 10, sortBy: "updatedAt", order: "desc" },
     }));
+  });
+
+  it("renders analytics charts, distinguishes unavailable average resolution time, and applies date range", async () => {
+    const user = userEvent.setup();
+    get.mockImplementation((url, config) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: adminUser } } });
+      if (url === "/admin/analytics") {
+        const hasRange = Boolean(config?.params?.createdFrom);
+        return Promise.resolve({
+          data: {
+            data: {
+              summary: {
+                total: hasRange ? 2 : 5,
+                open: 1,
+                inProgress: 1,
+                resolved: hasRange ? 1 : 2,
+                closed: 1,
+                critical: 1,
+                avgResolutionHours: hasRange ? 3.2 : null,
+                resolvedWithDurationCount: hasRange ? 1 : 0,
+              },
+              ticketsByDay: [{ date: "2026-12-10", count: 2 }],
+              resolutionsByDay: hasRange ? [{ date: "2026-12-10", count: 1 }] : [],
+              statuses: [{ name: "Open", value: 1 }],
+              priorities: [{ name: "Critical", value: 1 }],
+              categories: [{ name: "Network", value: 2 }],
+              workload: [{ name: "Morgan Admin", count: 1 }],
+              unassigned: 1,
+            },
+          },
+        });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderWithProviders(<AnalyticsPage />);
+
+    expect(await screen.findByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("No resolved timestamps yet")).toBeInTheDocument();
+    expect(screen.getByText("Support staff workload")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Created from"), "2026-12-01");
+    await user.click(screen.getByRole("button", { name: "Apply range" }));
+
+    expect(await screen.findByText("3.2 hrs")).toBeInTheDocument();
   });
 });

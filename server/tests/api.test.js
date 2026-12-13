@@ -619,4 +619,89 @@ describe("ticket workflows", () => {
     expect(unassignedSearch.body.data.tickets).toHaveLength(1);
     expect(badDate.status).toBe(422);
   });
+
+  it("calculates analytics metrics, average resolution hours, distributions, and handles missing resolvedAt", async () => {
+    const emptyAnalytics = await request(app).get("/api/admin/analytics").set("Cookie", adminCookie);
+    expect(emptyAnalytics.status).toBe(200);
+    expect(emptyAnalytics.body.data.summary).toMatchObject({
+      total: 0,
+      open: 0,
+      inProgress: 0,
+      resolved: 0,
+      closed: 0,
+      critical: 0,
+      avgResolutionHours: null,
+      resolvedWithDurationCount: 0,
+    });
+
+    const owner = await createUser();
+    const createdAt = new Date("2026-03-01T10:00:00.000Z");
+    const resolvedAt = new Date("2026-03-01T14:30:00.000Z");
+    await Ticket.create({
+      title: "Resolved with timestamp",
+      description: "Resolved 4.5 hours after creation.",
+      category: "Software",
+      priority: "Critical",
+      status: "Resolved",
+      createdBy: owner._id,
+      resolvedAt,
+      createdAt,
+      updatedAt: resolvedAt,
+    });
+    await Ticket.create({
+      title: "Legacy resolved without resolvedAt",
+      description: "Missing resolution timestamp should be excluded from average.",
+      category: "Hardware",
+      priority: "Low",
+      status: "Resolved",
+      createdBy: owner._id,
+      resolvedAt: null,
+      createdAt: new Date("2026-03-02T10:00:00.000Z"),
+      updatedAt: new Date("2026-03-02T11:00:00.000Z"),
+    });
+    await Ticket.create({
+      title: "Active assigned issue",
+      description: "Currently assigned to support admin.",
+      category: "Network",
+      priority: "High",
+      status: "In Progress",
+      createdBy: owner._id,
+      assignedTo: admin._id,
+      createdAt: new Date("2026-03-03T10:00:00.000Z"),
+      updatedAt: new Date("2026-03-03T10:00:00.000Z"),
+    });
+
+    const full = await request(app).get("/api/admin/analytics").set("Cookie", adminCookie);
+    const ranged = await request(app)
+      .get("/api/admin/analytics")
+      .set("Cookie", adminCookie)
+      .query({ createdFrom: "2026-03-01", createdTo: "2026-03-01" });
+    const badRange = await request(app)
+      .get("/api/admin/analytics")
+      .set("Cookie", adminCookie)
+      .query({ createdFrom: "invalid" });
+
+    expect(full.status).toBe(200);
+    expect(full.body.data.summary).toMatchObject({
+      total: 3,
+      open: 0,
+      inProgress: 1,
+      resolved: 2,
+      closed: 0,
+      critical: 1,
+      avgResolutionHours: 4.5,
+      resolvedWithDurationCount: 1,
+    });
+    expect(full.body.data.categories).toEqual(
+      expect.arrayContaining([
+        { name: "Software", value: 1 },
+        { name: "Hardware", value: 1 },
+        { name: "Network", value: 1 },
+      ]),
+    );
+    expect(full.body.data.resolutionsByDay).toEqual([{ date: "2026-03-01", count: 1 }]);
+    expect(full.body.data.workload).toEqual([{ name: "Admin User", count: 1 }]);
+    expect(ranged.body.data.summary.total).toBe(1);
+    expect(badRange.status).toBe(422);
+  });
 });

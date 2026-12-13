@@ -148,7 +148,7 @@ All responses use JSON. Validation errors return HTTP 422 with field details; un
 | `GET` / `POST` | `/api/tickets/:id/comments` | Owner, assignee, or admin | Read or add comments |
 | `GET` | `/api/tickets/:id/activity` | Owner, assignee, or admin | Read immutable activity history |
 | `GET` | `/api/admin/dashboard` | Admin | Summary, category/status distribution, workload and recent activity |
-| `GET` | `/api/admin/analytics` | Admin | Daily ticket creation and priority/status totals |
+| `GET` | `/api/admin/analytics` | Admin | Metrics (`total`, `open`, `inProgress`, `resolved`, `closed`, `critical`, `avgResolutionHours`), trends, distributions, and workload; supports `createdFrom` & `createdTo` |
 | `GET` | `/api/admin/users` | Admin | Search and paginate users |
 | `PATCH` | `/api/admin/users/:id/role` | Admin | Grant/revoke administrator role |
 | `GET` | `/api/health` | Public | API health check |
@@ -186,6 +186,14 @@ Successful response (`201 Created`):
 }
 ```
 
+### Analytics calculations
+
+`GET /api/admin/analytics` computes all metrics and chart series directly from MongoDB using Mongoose `countDocuments` and `aggregate` pipelines (filtered by optional ISO-8601 `createdFrom` and `createdTo` dates):
+- **Status & Priority Counts**: Exact document counts grouped by `status` (`Open`, `In Progress`, `Resolved`, `Closed`) and `priority` (`Critical`), plus `category` breakdown.
+- **Creation & Resolution Trends**: Daily UTC buckets (`$dateToString` `%Y-%m-%d`) over `createdAt` and `resolvedAt` (defaulting to the trailing 30 days when no date range is supplied).
+- **Average Resolution Time (`avgResolutionHours`)**: Mean of `(resolvedAt - createdAt)` in hours rounded to 1 decimal place across tickets with valid `resolvedAt >= createdAt`. Returns `null` (rendered as `Unavailable` in the UI, distinct from `0`) when no valid resolution timestamps exist.
+- **Support Staff Workload**: Active `Open` and `In Progress` tickets grouped by `assignedTo`, plus the count of unassigned active tickets.
+
 ## Tests and build
 
 ```powershell
@@ -194,8 +202,8 @@ npm run build
 ```
 
 Verified test and build coverage:
-- **Backend (`npm run test:server`)**: 23 passed across 3 test files (`tests/api.test.js` with 17 tests, `tests/models.test.js` with 4 tests, and `tests/health.test.js` with 2 tests) using `mongodb-memory-server` (MongoDB 7.0.24) and Supertest. Covers health/404 handling, Mongoose schema validation/uniqueness, registration, password hashing, duplicate email prevention, invalid/expired tokens, logout cookie clearing, ticket CRUD, ownership isolation (`GET`/`PUT`/`DELETE`/comments/activity), search/filter/pagination/priority-severity sorting, admin RBAC enforcement, role-change safeguards, assignment, status transitions, resolution retention, comments, and activity tracking.
-- **Frontend (`npm run test:client`)**: 18 passed across 3 test files (`src/test/UiAndRouting.test.jsx` with 2 tests, `src/test/AuthPages.test.jsx` with 8 tests, and `src/test/TicketWorkflows.test.jsx` with 8 tests) using Vitest and React Testing Library (with mocked Axios client). Covers 404 routing, Modal, login/registration validation, password visibility toggle, route guards, expired-session handling, user/admin dashboards, ticket creation, filtering, comments, confirmation-dialog cancellation, persistence across refresh, and admin ticket/user management.
+- **Backend (`npm run test:server`)**: 25 passed across 3 test files (`tests/api.test.js` with 19 tests, `tests/models.test.js` with 4 tests, and `tests/health.test.js` with 2 tests) using `mongodb-memory-server` (MongoDB 7.0.24) and Supertest.
+- **Frontend (`npm run test:client`)**: 20 passed across 3 test files (`src/test/UiAndRouting.test.jsx` with 2 tests, `src/test/AuthPages.test.jsx` with 8 tests, and `src/test/TicketWorkflows.test.jsx` with 10 tests) using Vitest and React Testing Library (with mocked Axios client).
 - **Production build (`npm run build`)**: Vite production bundle builds cleanly (`client/dist/`).
 
 ## Screenshots and demo
