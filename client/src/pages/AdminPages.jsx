@@ -64,6 +64,12 @@ export function UserManagementPage() {
     }
   };
 
+  const resetFilters = () => {
+    setSearchValue("");
+    setRole("");
+    setQuery({ search: "", role: "" });
+  };
+
   return (
     <>
       <PageHeader eyebrow="Administration" title="People" description="Review FixTrack accounts and manage administrator access." />
@@ -75,7 +81,14 @@ export function UserManagementPage() {
           </Field>
           <Button type="submit">Apply filters</Button>
         </form>
-        <p className="mt-3 text-xs text-slate-500">{meta.total} accounts</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">{meta.total} {meta.total === 1 ? "account" : "accounts"}</p>
+          {(query.search || query.role) && (
+            <button type="button" onClick={resetFilters} className="text-xs font-semibold text-brand-700 hover:text-brand-800">
+              Clear filters
+            </button>
+          )}
+        </div>
       </Card>
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load(meta.page)} /></div>}
       {loading ? <TableSkeleton rows={6} /> : users.length ? (
@@ -234,23 +247,23 @@ export function AnalyticsPage() {
         </form>
       </Card>
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load()} /></div>}
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-7">
         {kpis.map(([label, value]) => (
-          <Card key={label} className="p-4">
+          <Card key={label} className="h-full p-4">
             <p className="text-xs font-medium text-slate-500">{label}</p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-navy-950">{value}</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-navy-950">{value}</p>
           </Card>
         ))}
-        <Card className="p-4">
+        <Card className="col-span-2 h-full p-4 sm:col-span-1">
           <p className="text-xs font-medium text-slate-500">Avg resolution time</p>
-          <p className={`mt-2 text-2xl font-semibold tracking-tight ${summary.avgResolutionHours === null ? "text-slate-400" : "text-navy-950"}`}>
+          <p className={`mt-2 text-2xl font-semibold tabular-nums tracking-tight ${summary.avgResolutionHours === null ? "text-slate-400" : "text-navy-950"}`}>
             {avgResolutionDisplay}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">{avgResolutionHint}</p>
         </Card>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h2 className="font-semibold text-navy-950">Ticket creation trends</h2>
           <p className="mt-1 text-xs text-slate-500">Tickets created per day from MongoDB</p>
           {data.ticketsByDay?.length ? (
@@ -267,7 +280,7 @@ export function AnalyticsPage() {
             </div>
           ) : <EmptyState title="No creation data" description="Daily creation trends appear once tickets exist in this range." />}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h2 className="font-semibold text-navy-950">Resolution trends</h2>
           <p className="mt-1 text-xs text-slate-500">Tickets resolved per day (with resolution timestamps)</p>
           {data.resolutionsByDay?.length ? (
@@ -284,7 +297,7 @@ export function AnalyticsPage() {
             </div>
           ) : <EmptyState title="No resolution trend data" description="Resolution trends appear after tickets are resolved." />}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h2 className="font-semibold text-navy-950">Tickets by status</h2>
           <p className="mt-1 text-xs text-slate-500">Distribution across workflow states</p>
           {data.statuses?.length ? (
@@ -300,7 +313,7 @@ export function AnalyticsPage() {
             </div>
           ) : <EmptyState title="No status data" description="Status distribution will appear after tickets are created." />}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h2 className="font-semibold text-navy-950">Tickets by priority</h2>
           <p className="mt-1 text-xs text-slate-500">Distribution by severity level</p>
           {data.priorities?.length ? (
@@ -316,7 +329,7 @@ export function AnalyticsPage() {
             </div>
           ) : <EmptyState title="No priority data" description="Priority breakdown will appear after tickets are created." />}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h2 className="font-semibold text-navy-950">Tickets by category</h2>
           <p className="mt-1 text-xs text-slate-500">Volume across service categories</p>
           {data.categories?.length ? (
@@ -333,7 +346,7 @@ export function AnalyticsPage() {
             </div>
           ) : <EmptyState title="No category data" description="Category counts will appear after tickets are created." />}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h2 className="font-semibold text-navy-950">Support staff workload</h2>

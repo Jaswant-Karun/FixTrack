@@ -120,11 +120,11 @@ export function TicketListPage({ admin = false }) {
       <Card className="mb-4 p-4">
         <div className="space-y-3">
           <div className="flex flex-col gap-3 lg:flex-row">
-            <form onSubmit={search} className="flex flex-1 gap-2">
+            <form onSubmit={search} className="flex flex-1 flex-col gap-2 sm:flex-row">
               <Field label="Search tickets" name="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Ticket number, title, or description" className="flex-1" />
-              <Button type="submit" className="mt-[1.65rem]">Search</Button>
+              <Button type="submit" className="sm:mt-[1.65rem]">Search</Button>
             </form>
-            <div className="grid gap-3 sm:grid-cols-2 lg:w-[min(45rem,68%)] xl:grid-cols-5">
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:w-[min(45rem,68%)] xl:grid-cols-5">
               <Field as="select" label="Status" value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
                 <option value="">All statuses</option>
                 {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
@@ -382,7 +382,7 @@ export function TicketDetailPage({ admin = false }) {
         }
       />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card className="p-5 sm:p-7">
             {editing ? (
               <>
@@ -397,11 +397,11 @@ export function TicketDetailPage({ admin = false }) {
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{ticket.category}</span>
                 </div>
                 <h2 className="mt-5 text-lg font-semibold text-navy-950">Issue description</h2>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{ticket.description}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{ticket.description}</p>
                 {ticket.resolutionDetails && (
                   <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
                     <h3 className="text-sm font-semibold text-emerald-900">Resolution</h3>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-emerald-800">{ticket.resolutionDetails}</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-emerald-800">{ticket.resolutionDetails}</p>
                   </div>
                 )}
               </>
@@ -472,7 +472,7 @@ export function TicketDetailPage({ admin = false }) {
             )}
           </Card>
         </div>
-        <aside className="space-y-5">
+        <aside className="min-w-0 space-y-5">
           <Card className="p-5">
             <div className="flex items-center gap-2"><Clock3 className="h-5 w-5 text-brand-600" /><h2 className="font-semibold text-navy-950">Activity history</h2></div>
             <div className="mt-5 space-y-0">

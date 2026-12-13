@@ -25,7 +25,7 @@ export default function LandingPage() {
   const destination = user?.role === "ADMIN" ? "/admin" : "/app";
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div className="min-h-screen overflow-x-clip bg-white text-slate-900">
       <header className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
         <Link to="/" className="text-xl font-bold tracking-tight text-navy-950">
           Fix<span className="text-brand-600">Track</span>
@@ -55,7 +55,7 @@ export default function LandingPage() {
               <div className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
                 <ShieldCheck className="h-4 w-4" /> Service requests, made clear
               </div>
-              <h1 className="mt-6 max-w-2xl text-5xl font-semibold leading-[1.08] tracking-tight text-navy-950 sm:text-6xl">
+              <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.08] tracking-tight text-navy-950 sm:text-5xl lg:text-6xl">
                 A better way to get things <span className="text-brand-600">fixed.</span>
               </h1>
               <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">

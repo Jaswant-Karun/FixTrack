@@ -11,7 +11,7 @@ export function ToastProvider({ children }) {
   const notify = useCallback(
     (message, type = "success") => {
       const id = `${Date.now()}-${Math.random()}`;
-      setToasts((current) => [...current, { id, message, type }]);
+      setToasts((current) => [...current.slice(-3), { id, message, type }]);
       window.setTimeout(() => dismiss(id), 4500);
     },
     [dismiss],
@@ -24,7 +24,7 @@ export function ToastProvider({ children }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`flex items-center gap-3 rounded-xl border bg-white p-4 shadow-lg ${
+            className={`flex items-center gap-3 rounded-xl border bg-white p-4 shadow-lg transition-all ${
               toast.type === "error" ? "border-red-200" : "border-emerald-200"
             }`}
             role="status"
@@ -34,9 +34,9 @@ export function ToastProvider({ children }) {
             ) : (
               <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
             )}
-            <p className="flex-1 text-sm font-medium text-slate-800">{toast.message}</p>
-            <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss notification">
-              <X className="h-4 w-4 text-slate-400" />
+            <p className="min-w-0 flex-1 break-words text-sm font-medium text-slate-800">{toast.message}</p>
+            <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss notification" className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
+              <X className="h-4 w-4" />
             </button>
           </div>
         ))}

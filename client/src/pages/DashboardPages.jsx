@@ -24,13 +24,13 @@ function MetricCard({ label, value, icon: Icon, tone }) {
     navy: "bg-slate-100 text-navy-900",
   };
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between">
-        <div>
+    <Card className="h-full p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-sm font-medium text-slate-500">{label}</p>
-          <p className="mt-2 text-3xl font-semibold tracking-tight text-navy-950">{value}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-navy-950 sm:text-3xl">{value}</p>
         </div>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone]}`}>
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>
           <Icon className="h-5 w-5" />
         </div>
       </div>
@@ -71,14 +71,14 @@ export function UserDashboard() {
         action={<Link to="/app/tickets/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" /> New request</Link>}
       />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <MetricCard label="Total requests" value={summary.total} icon={TicketCheck} tone="blue" />
         <MetricCard label="Open" value={summary.open} icon={Clock3} tone="amber" />
         <MetricCard label="In progress" value={summary.inProgress} icon={Activity} tone="navy" />
         <MetricCard label="Resolved" value={summary.resolved} icon={CheckCircle2} tone="green" />
       </div>
       <div className="mt-8 grid gap-5 xl:grid-cols-[1.5fr_0.8fr]">
-        <div>
+        <div className="min-w-0">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold text-navy-950">Recent tickets</h2>
@@ -152,7 +152,7 @@ export function AdminDashboard() {
     <>
       <PageHeader eyebrow="Administration" title="Operations overview" description="Live ticket metrics and recent service activity." />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         {metrics.map(([label, value, icon, tone]) => <MetricCard key={label} label={label} value={value} icon={icon} tone={tone} />)}
       </div>
       <Card className="mt-7 p-5">
@@ -188,7 +188,7 @@ export function AdminDashboard() {
         )}
       </Card>
       <div className="mt-7 grid gap-5 lg:grid-cols-2">
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <div className="flex items-start justify-between">
             <div><h2 className="font-semibold text-navy-950">Tickets by status</h2><p className="mt-1 text-xs text-slate-500">Current distribution from MongoDB</p></div>
           </div>
@@ -213,7 +213,7 @@ export function AdminDashboard() {
             ))}
           </div>
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h2 className="font-semibold text-navy-950">Tickets by category</h2>
           <p className="mt-1 text-xs text-slate-500">Distribution of all recorded requests</p>
           {data.categoryDistribution.length ? (
@@ -239,7 +239,7 @@ export function AdminDashboard() {
         </Card>
       </div>
       <div className="mt-7 grid gap-5 xl:grid-cols-[1.4fr_0.8fr]">
-        <div>
+        <div className="min-w-0">
           <div className="mb-3 flex items-center justify-between">
             <div><h2 className="font-semibold text-navy-950">Recently updated tickets</h2><p className="mt-1 text-xs text-slate-500">Latest service work</p></div>
             <Link to="/admin/tickets" className="text-sm font-semibold text-brand-700">All tickets</Link>

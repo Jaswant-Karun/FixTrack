@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { LoaderCircle, Search, X } from "lucide-react";
 
 export function Button({ children, variant = "primary", className = "", type = "button", loading = false, ...props }) {
@@ -23,50 +24,68 @@ export function Card({ children, className = "" }) {
   return <section className={`rounded-xl border border-slate-200 bg-white shadow-card ${className}`}>{children}</section>;
 }
 
-export function Field({ label, className = "", ...props }) {
+export function Field({ label, className = "", hint = "", error = "", ...props }) {
   const { as, inputClassName = "", ...fieldProps } = props;
+  const borderClass = error
+    ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+    : "border-slate-300 focus:border-brand-500 focus:ring-brand-100";
   return (
-    <label className={`block ${className}`}>
+    <label className={`block min-w-0 ${className}`}>
       <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
       {as === "textarea" ? (
         <textarea
           {...fieldProps}
-          className={`min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${inputClassName}`}
+          className={`min-h-28 w-full rounded-lg border px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-2 ${borderClass} ${inputClassName}`}
         />
       ) : as === "select" ? (
         <select
           {...fieldProps}
-          className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${inputClassName}`}
+          className={`min-h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:ring-2 ${borderClass} ${inputClassName}`}
         />
       ) : (
         <input
           {...fieldProps}
-          className={`w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${inputClassName}`}
+          className={`min-h-10 w-full rounded-lg border px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-2 ${borderClass} ${inputClassName}`}
         />
       )}
+      {error ? (
+        <span className="mt-1 block text-xs text-red-600">{error}</span>
+      ) : hint ? (
+        <span className="mt-1 block text-xs text-slate-400">{hint}</span>
+      ) : null}
     </label>
   );
 }
 
 export function StatusBadge({ status }) {
-  const colors = {
-    Open: "bg-blue-50 text-blue-700",
-    "In Progress": "bg-amber-50 text-amber-700",
-    Resolved: "bg-emerald-50 text-emerald-700",
-    Closed: "bg-slate-100 text-slate-600",
-    Cancelled: "bg-red-50 text-red-700",
+  const styles = {
+    Open: { pill: "bg-blue-50 text-blue-700 ring-blue-600/15", dot: "bg-blue-500" },
+    "In Progress": { pill: "bg-amber-50 text-amber-800 ring-amber-600/20", dot: "bg-amber-500" },
+    Resolved: { pill: "bg-emerald-50 text-emerald-700 ring-emerald-600/20", dot: "bg-emerald-500" },
+    Closed: { pill: "bg-slate-100 text-slate-700 ring-slate-500/20", dot: "bg-slate-400" },
+    Cancelled: { pill: "bg-red-50 text-red-700 ring-red-600/15", dot: "bg-red-500" },
   };
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${colors[status] || colors.Open}`}>{status}</span>;
+  const current = styles[status] || styles.Open;
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${current.pill}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${current.dot}`} aria-hidden="true" />
+      {status}
+    </span>
+  );
 }
 
 export function PriorityBadge({ priority }) {
-  const colors = {
-    Low: "bg-slate-100 text-slate-600",
-    Medium: "bg-blue-50 text-blue-700",
-    High: "bg-orange-50 text-orange-700",
-    Critical: "bg-red-50 text-red-700",
+  const styles = {
+    Low: "bg-slate-100 text-slate-700 ring-slate-500/15",
+    Medium: "bg-blue-50 text-blue-700 ring-blue-600/15",
+    High: "bg-orange-50 text-orange-700 ring-orange-600/20",
+    Critical: "bg-red-50 text-red-700 ring-red-600/20",
   };
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${colors[priority] || colors.Medium}`}>{priority}</span>;
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${styles[priority] || styles.Medium}`}>
+      {priority}
+    </span>
+  );
 }
 
 export function LoadingState({ label = "Loading..." }) {
@@ -196,9 +215,18 @@ export function ErrorState({ message, onRetry }) {
 }
 
 export function Modal({ title, onClose, children, maxWidth = "max-w-md", disableClose = false }) {
+  useEffect(() => {
+    if (!onClose || disableClose) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, disableClose]);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[1px]"
       role="presentation"
       onClick={() => { if (!disableClose && onClose) onClose(); }}
     >
@@ -207,7 +235,7 @@ export function Modal({ title, onClose, children, maxWidth = "max-w-md", disable
         aria-modal="true"
         aria-labelledby="modal-title"
         onClick={(event) => event.stopPropagation()}
-        className={`w-full ${maxWidth} rounded-xl bg-white p-6 shadow-2xl`}
+        className={`max-h-[90vh] w-full overflow-y-auto ${maxWidth} rounded-xl bg-white p-6 shadow-2xl`}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id="modal-title" className="text-lg font-semibold text-navy-950">{title}</h2>
@@ -217,7 +245,7 @@ export function Modal({ title, onClose, children, maxWidth = "max-w-md", disable
               onClick={onClose}
               disabled={disableClose}
               aria-label="Close modal"
-              className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
             >
               <X className="h-4 w-4" />
             </button>

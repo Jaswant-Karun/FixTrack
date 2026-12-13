@@ -635,8 +635,10 @@ describe("ticket workflows", () => {
     });
 
     const owner = await createUser();
-    const createdAt = new Date("2026-03-01T10:00:00.000Z");
-    const resolvedAt = new Date("2026-03-01T14:30:00.000Z");
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const resolvedDate = new Date(dayAgo.getTime() + 4.5 * 60 * 60 * 1000);
+    const dayKey = resolvedDate.toISOString().slice(0, 10);
+    const createdDayKey = dayAgo.toISOString().slice(0, 10);
     await Ticket.create({
       title: "Resolved with timestamp",
       description: "Resolved 4.5 hours after creation.",
@@ -644,9 +646,9 @@ describe("ticket workflows", () => {
       priority: "Critical",
       status: "Resolved",
       createdBy: owner._id,
-      resolvedAt,
-      createdAt,
-      updatedAt: resolvedAt,
+      resolvedAt: resolvedDate,
+      createdAt: dayAgo,
+      updatedAt: resolvedDate,
     });
     await Ticket.create({
       title: "Legacy resolved without resolvedAt",
@@ -656,8 +658,8 @@ describe("ticket workflows", () => {
       status: "Resolved",
       createdBy: owner._id,
       resolvedAt: null,
-      createdAt: new Date("2026-03-02T10:00:00.000Z"),
-      updatedAt: new Date("2026-03-02T11:00:00.000Z"),
+      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
     });
     await Ticket.create({
       title: "Active assigned issue",
@@ -667,15 +669,15 @@ describe("ticket workflows", () => {
       status: "In Progress",
       createdBy: owner._id,
       assignedTo: admin._id,
-      createdAt: new Date("2026-03-03T10:00:00.000Z"),
-      updatedAt: new Date("2026-03-03T10:00:00.000Z"),
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
 
     const full = await request(app).get("/api/admin/analytics").set("Cookie", adminCookie);
     const ranged = await request(app)
       .get("/api/admin/analytics")
       .set("Cookie", adminCookie)
-      .query({ createdFrom: "2026-03-01", createdTo: "2026-03-01" });
+      .query({ createdFrom: createdDayKey, createdTo: createdDayKey });
     const badRange = await request(app)
       .get("/api/admin/analytics")
       .set("Cookie", adminCookie)
@@ -699,7 +701,7 @@ describe("ticket workflows", () => {
         { name: "Network", value: 1 },
       ]),
     );
-    expect(full.body.data.resolutionsByDay).toEqual([{ date: "2026-03-01", count: 1 }]);
+    expect(full.body.data.resolutionsByDay).toEqual([{ date: dayKey, count: 1 }]);
     expect(full.body.data.workload).toEqual([{ name: "Admin User", count: 1 }]);
     expect(ranged.body.data.summary.total).toBe(1);
     expect(badRange.status).toBe(422);
