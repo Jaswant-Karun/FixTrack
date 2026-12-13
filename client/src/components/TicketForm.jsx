@@ -48,6 +48,7 @@ export default function TicketForm({
   const submit = (event) => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
+    if (!form.assetId) delete form.assetId;
     if (allowAssessment) {
       form.priority = derivedPriority;
     }
