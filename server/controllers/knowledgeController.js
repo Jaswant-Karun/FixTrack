@@ -4,6 +4,11 @@ const { sendSuccess } = require("../utils/responses");
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const searchConditions = (value) =>
+  value.trim().split(/\s+/).slice(0, 8).map((term) => {
+    const expression = new RegExp(escapeRegex(term), "i");
+    return { $or: [{ title: expression }, { summary: expression }, { content: expression }, { tags: expression }] };
+  });
 
 function articleFields(body) {
   const fields = {
@@ -43,8 +48,7 @@ function publicQuery(req) {
   const filter = { status: "Published" };
   if (req.query.category?.trim()) filter.category = req.query.category.trim();
   if (req.query.search?.trim()) {
-    const search = new RegExp(escapeRegex(req.query.search.trim()), "i");
-    filter.$or = [{ title: search }, { summary: search }, { content: search }, { tags: search }];
+    filter.$and = searchConditions(req.query.search);
   }
   return filter;
 }
@@ -75,8 +79,7 @@ async function suggestions(req, res) {
   const conditions = [];
   if (req.query.category?.trim()) conditions.push({ category: req.query.category.trim() });
   if (req.query.search?.trim()) {
-    const search = new RegExp(escapeRegex(req.query.search.trim()), "i");
-    conditions.push({ $or: [{ title: search }, { summary: search }, { content: search }, { tags: search }] });
+    conditions.push({ $and: searchConditions(req.query.search) });
   }
   if (!conditions.length) return sendSuccess(res, { articles: [] });
   filter.$or = conditions;

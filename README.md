@@ -17,6 +17,7 @@ FixTrack provides a role-based web workspace built on MongoDB, Express, React, a
 - **Discovery & Search**: Server-side search (ticket number, title, description), multi-filter combinations (status, category, priority, assignee, creation date range), severity-ordered priority sorting, pagination, and 300ms debounced frontend search.
 - **Team Collaboration**: Chronological public replies and staff-only internal notes, participant/team `@email` mentions, ticket followers, and activity timelines with private-note visibility filtering.
 - **Workflow Automation**: Administrator-managed rules use allowlisted ticket/SLA triggers, equality conditions, fixed supported actions, idempotent event processing, and persistent success/failure history; arbitrary user code is never executed.
+- **Knowledge Base**: Public published-article browsing and search, category filters, related guides, staff authoring and publishing, user feedback, and article suggestions on ticket forms and details.
 - **Notification Center**: Persistent, recipient-scoped ticket, comment/mention, SLA, approval, and major-incident notifications with read/unread controls, filters, pagination, and in-app navigation.
 - **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
 - **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
@@ -65,10 +66,10 @@ FixTrack/
 │       ├── App.jsx
 │       ├── main.jsx
 │       ├── styles.css
-│       ├── components/   Shared UI primitives, Modal, skeletons, guards, TicketForm, TicketTable
+│       ├── components/   Shared UI primitives, Modal, skeletons, guards, TicketForm, TicketTable, KnowledgeSuggestions
 │       ├── context/      AuthContext, ToastContext
 │       ├── layouts/      AppLayout (desktop sidebar + mobile drawer)
-│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, ProfilePage, AdminPages
+│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, KnowledgePages, ProfilePage, AdminPages
 │       ├── services/     Axios client, authService, cleanParams
 │       └── test/         React Testing Library workflow tests
 └── server/
@@ -122,6 +123,13 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `PATCH` | `/api/automations/:id/enabled` | Admin | Enable or disable a rule |
 | `POST` | `/api/automations/:id/test` | Admin | Evaluate rule conditions against a ticket without running actions |
 | `GET` | `/api/automations/:id/executions` | Admin | View paginated execution history, including failures |
+| `GET` | `/api/knowledge/articles` | Public | Search and paginate published articles by category and query |
+| `GET` | `/api/knowledge/categories` | Public | List categories containing published articles |
+| `GET` | `/api/knowledge/articles/:slug` | Public | Read a published article, feedback counts, and related articles |
+| `GET` | `/api/knowledge/suggestions` | Public | Find published articles relevant to a ticket category and text |
+| `GET` | `/api/knowledge/manage/articles` | `AGENT`/`ADMIN` | List articles for staff authoring |
+| `POST` / `PATCH` | `/api/knowledge/articles` and `/api/knowledge/articles/:id` | `AGENT`/`ADMIN` | Create, edit, draft, or publish articles |
+| `POST` | `/api/knowledge/articles/:id/feedback` | Authenticated | Add or update the signed-in user's helpful/not-helpful rating |
 | `GET` | `/api/admin/dashboard` | Admin | Summary counts, `totalUsers`, `criticalAlerts`, distributions, workload, recent activity |
 | `GET` | `/api/admin/analytics` | Admin | MongoDB-aggregated KPIs (`avgResolutionHours`), trends, distributions, workload (`createdFrom`, `createdTo`) |
 | `GET` | `/api/admin/users` | Admin | Search, filter, and paginate users with `ticketCount` |

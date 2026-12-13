@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import AppLayout from "./layouts/AppLayout";
@@ -39,12 +39,32 @@ function HomeRedirect() {
   return <Navigate to={target} replace />;
 }
 
+function PublicKnowledgeLayout() {
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-7">
+          <Link to="/" className="text-xl font-bold tracking-tight text-navy-950">Fix<span className="text-brand-600">Track</span></Link>
+          <div className="flex items-center gap-4">
+            <Link to="/knowledge" className="text-sm font-semibold text-brand-700">Knowledge base</Link>
+            <Link to="/login" className="text-sm font-semibold text-slate-600 hover:text-brand-700">Sign in</Link>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-7 lg:px-9"><Outlet /></main>
+      <footer className="mt-10 border-t border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-400">FixTrack · Helpful answers from your support team</footer>
+    </div>
+  );
+}
+
 function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/knowledge" element={<KnowledgeBasePage />} />
-      <Route path="/knowledge/articles/:slug" element={<KnowledgeArticlePage />} />
+      <Route element={<PublicKnowledgeLayout />}>
+        <Route path="/knowledge" element={<KnowledgeBasePage />} />
+        <Route path="/knowledge/articles/:slug" element={<KnowledgeArticlePage />} />
+      </Route>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/home" element={<HomeRedirect />} />

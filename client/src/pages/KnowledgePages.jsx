@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, FileText, Pencil, Plus, Search, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Pencil, Plus, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
 import { Button, Card, EmptyState, ErrorState, Field, PageHeader, StatusBadge, formatDate } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -110,6 +110,7 @@ export function KnowledgeArticlePage() {
     let active = true;
     setLoading(true);
     setError("");
+    setVoted(false);
     api.get(`/knowledge/articles/${slug}`)
       .then(({ data }) => {
         if (!active) return;
@@ -196,7 +197,6 @@ const emptyArticle = { title: "", summary: "", category: "", content: "", tags: 
 export function KnowledgeManagementPage() {
   const { user } = useAuth();
   const notify = useToast();
-  const navigate = useNavigate();
   const [articles, setArticles] = useState([]);
   const [form, setForm] = useState(emptyArticle);
   const [editingId, setEditingId] = useState("");

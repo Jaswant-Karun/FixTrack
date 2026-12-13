@@ -17,6 +17,9 @@ Ticket (1) ──< logs (ticket) ────────── (N) Activity
 User (1) ────< receives (recipient) ── (N) Notification
 AutomationRule (1) ──< records (rule) ── (N) AutomationExecution
 Ticket (1) ──< triggers (ticket) ────── (N) AutomationExecution
+User (1) ────< authors (author) ─────── (N) KnowledgeArticle
+KnowledgeArticle (1) ──< receives ───── (N) ArticleFeedback
+User (1) ────< submits ───────────────── (N) ArticleFeedback
 ```
 
 - A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
@@ -24,6 +27,7 @@ Ticket (1) ──< triggers (ticket) ────── (N) AutomationExecution
 - A **Ticket** belongs to one creator (`createdBy`), optionally references one assignee (`assignedTo`) and one team (`team`), and owns chronological **Comments** and immutable **Activity** audit events.
 - A **Notification** belongs to one recipient (`recipient`) and optionally links to a ticket; unique event keys make repeated event processing idempotent.
 - An **AutomationRule** defines allowlisted triggers, equality conditions, and fixed actions. **AutomationExecution** stores the rule/ticket, unique source-event key, condition results, action results, status, and failure details.
+- A **KnowledgeArticle** is written by a support user and is publicly readable only while published. **ArticleFeedback** stores one changeable helpful/not-helpful rating per authenticated user and article.
 
 ## Schemas & Constraints
 
@@ -132,6 +136,31 @@ Ticket (1) ──< triggers (ticket) ────── (N) AutomationExecution
 | `startedAt`, `finishedAt` | Date | Timestamp fields | Execution timing |
 
 - Automation action handlers do not recursively emit their own field-change triggers. SLA warning/breach events remain guarded by the SLA service's atomic event claims.
+
+### 9. `KnowledgeArticle` (`server/models/KnowledgeArticle.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `title`, `summary`, `content` | String | Required, trimmed, length-limited | Article title, search summary, and plain-text body |
+| `slug` | String | Required, unique, lowercase | Stable public article URL |
+| `category` | String | Required, trimmed, indexed | Used for category browse and ticket suggestions |
+| `tags` | `[String]` | Trimmed, lowercase, maximum 10 through API | Search and related-article discovery |
+| `status` | String | `Draft` or `Published`, indexed | Draft records never appear in public endpoints |
+| `author`, `updatedBy` | ObjectId | `ref: "User"`, required | Staff authorship and last editor |
+| `publishedAt` | Date | Nullable | Set when published; cleared when returned to draft |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Creation and latest edit times |
+
+- **Indexes**: unique `slug`; `{ status: 1, category: 1, updatedAt: -1 }`; text index across title, summary, content, and tags.
+- **Access**: article listing, search, categories, suggestions, and published detail are public. Create/edit/management routes require `AGENT` or `ADMIN`.
+
+### 10. `ArticleFeedback` (`server/models/ArticleFeedback.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `article` | ObjectId | `ref: "KnowledgeArticle"`, required, indexed | Feedback target; only published articles accept feedback |
+| `user` | ObjectId | `ref: "User"`, required | Derived from authenticated session |
+| `helpful` | Boolean | Required | User's current helpful/not-helpful rating |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Rating creation and update |
+
+- **Index**: unique `{ article: 1, user: 1 }` ensures a user's rating updates instead of duplicating.
 
 - **Indexes**: unique sparse `eventKey`; `{ recipient: 1, isRead: 1, createdAt: -1 }` and `{ recipient: 1, type: 1, createdAt: -1 }` for scoped feeds and filters.
 
