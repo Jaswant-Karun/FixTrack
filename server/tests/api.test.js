@@ -2,6 +2,7 @@ process.env.JWT_SECRET = "test-only-signing-secret-with-enough-length";
 process.env.AUTH_RATE_LIMIT_MAX = "1000";
 
 const mongoose = require("mongoose");
+const jwt = require("jsonwebtoken");
 const request = require("supertest");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const app = require("../app");
@@ -91,6 +92,49 @@ describe("authentication", () => {
     expect(response.status).toBe(422);
     expect(response.body.error.details.length).toBeGreaterThan(0);
   });
+
+  it("ignores role elevation during public registration and never returns password hashes on login", async () => {
+    const registered = await request(app).post("/api/auth/register").send({
+      name: "Role Test",
+      email: "roletest@example.com",
+      password: "safe-password-123",
+      role: "ADMIN",
+    });
+    const login = await request(app).post("/api/auth/login").send({
+      email: "roletest@example.com",
+      password: "safe-password-123",
+    });
+
+    expect(registered.status).toBe(201);
+    expect(registered.body.data.user.role).toBe("USER");
+    expect(login.status).toBe(200);
+    expect(login.body.data.user.password).toBeUndefined();
+  });
+
+  it("rejects unauthenticated, invalid, and expired tokens and clears session on logout", async () => {
+    const user = await createUser();
+    const unauthenticated = await request(app).get("/api/auth/me");
+    const tampered = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", "Bearer invalid.jwt.token");
+    const expiredToken = jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET, { expiresIn: -1 });
+    const expired = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${expiredToken}`);
+
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ email: user.email, password: "correct-horse-battery" });
+    const logout = await request(app)
+      .post("/api/auth/logout")
+      .set("Cookie", login.headers["set-cookie"]);
+
+    expect(unauthenticated.status).toBe(401);
+    expect(tampered.status).toBe(401);
+    expect(expired.status).toBe(401);
+    expect(logout.status).toBe(200);
+    expect(logout.headers["set-cookie"][0]).toMatch(/fixtrack_token=;/);
+  });
 });
 
 describe("ticket workflows", () => {
@@ -155,8 +199,14 @@ describe("ticket workflows", () => {
 
   it("calculates user summaries and admin dashboard metrics from database records", async () => {
     const owner = await createUser();
-    await createTicket(owner);
+    const other = await createUser();
+    const ownerTicket = await createTicket(owner);
     await createTicket(owner, { title: "Access to design software", category: "Software", status: "Resolved" });
+    const otherTicket = await createTicket(other, { title: "Private ticket for another user" });
+    await Activity.create([
+      { ticket: ownerTicket._id, performedBy: owner._id, action: "created", newValue: ownerTicket.ticketNumber },
+      { ticket: otherTicket._id, performedBy: other._id, action: "created", newValue: otherTicket.ticketNumber },
+    ]);
     const ownerCookie = (
       await request(app)
         .post("/api/auth/login")
@@ -166,10 +216,12 @@ describe("ticket workflows", () => {
     const dashboard = await request(app).get("/api/admin/dashboard").set("Cookie", adminCookie);
 
     expect(summary.body.data).toMatchObject({ total: 2, open: 1, resolved: 1 });
-    expect(dashboard.body.data.summary).toMatchObject({ total: 2, open: 1, resolved: 1 });
+    expect(summary.body.data.recentActivity).toHaveLength(1);
+    expect(summary.body.data.recentActivity[0].ticket.ticketNumber).toBe(ownerTicket.ticketNumber);
+    expect(dashboard.body.data.summary).toMatchObject({ total: 3, open: 2, resolved: 1 });
     expect(dashboard.body.data.categoryDistribution).toEqual(
       expect.arrayContaining([
-        { name: "Network", value: 1 },
+        { name: "Network", value: 2 },
         { name: "Software", value: 1 },
       ]),
     );
@@ -356,5 +408,71 @@ describe("ticket workflows", () => {
 
     expect(response.status).toBe(422);
     expect(response.body.error.details.length).toBeGreaterThan(0);
+  });
+
+  it("handles missing resources, malformed IDs, unassignment, and resolution retention on close", async () => {
+    const owner = await createUser();
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const missingId = new mongoose.Types.ObjectId().toString();
+
+    const [missingGet, missingPut, missingDelete, missingStatus, missingAssign, badId] = await Promise.all([
+      request(app).get(`/api/tickets/${missingId}`).set("Cookie", adminCookie),
+      request(app).put(`/api/tickets/${missingId}`).set("Cookie", adminCookie).send({ title: "Missing ticket" }),
+      request(app).delete(`/api/tickets/${missingId}`).set("Cookie", adminCookie),
+      request(app).patch(`/api/tickets/${missingId}/status`).set("Cookie", adminCookie).send({ status: "Closed" }),
+      request(app).patch(`/api/tickets/${missingId}/assign`).set("Cookie", adminCookie).send({ assignedTo: admin.id }),
+      request(app).get("/api/tickets/not-a-valid-id").set("Cookie", adminCookie),
+    ]);
+
+    expect(missingGet.status).toBe(404);
+    expect(missingPut.status).toBe(404);
+    expect(missingDelete.status).toBe(404);
+    expect(missingStatus.status).toBe(404);
+    expect(missingAssign.status).toBe(404);
+    expect(badId.status).toBe(422);
+
+    const ticket = await createTicket(owner);
+    const missingAssignee = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: missingId });
+    await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: admin.id });
+    const unassigned = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: null });
+
+    expect(missingAssignee.status).toBe(404);
+    expect(unassigned.status).toBe(200);
+    expect(unassigned.body.data.ticket.assignedTo).toBeNull();
+
+    await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Resolved", resolutionDetails: "Updated firewall rules." });
+    const closed = await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Closed", resolutionDetails: "" });
+    const userReopen = await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", ownerCookie)
+      .send({ status: "Open" });
+    const userEditClosed = await request(app)
+      .put(`/api/tickets/${ticket.id}`)
+      .set("Cookie", ownerCookie)
+      .send({ title: "Attempt to edit closed" });
+
+    expect(closed.status).toBe(200);
+    expect(closed.body.data.ticket.resolutionDetails).toBe("Updated firewall rules.");
+    expect(userReopen.status).toBe(403);
+    expect(userEditClosed.status).toBe(409);
   });
 });

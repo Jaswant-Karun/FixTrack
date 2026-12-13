@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import api from "../services/api";
+import { fetchCurrentUser, loginUser, logoutUser, registerUser } from "../services/authService";
 
 const AuthContext = createContext(null);
 
@@ -9,8 +9,8 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const { data } = await api.get("/auth/me");
-      setUser(data.data.user);
+      const currentUser = await fetchCurrentUser();
+      setUser(currentUser);
     } catch (error) {
       if (error.response?.status === 401) {
         setUser(null);
@@ -28,20 +28,26 @@ export function AuthProvider({ children }) {
     });
   }, [refreshUser]);
 
+  useEffect(() => {
+    const handleUnauthorized = () => setUser(null);
+    window.addEventListener("fixtrack:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("fixtrack:unauthorized", handleUnauthorized);
+  }, []);
+
   const login = async (credentials) => {
-    const { data } = await api.post("/auth/login", credentials);
-    setUser(data.data.user);
-    return data.data.user;
+    const signedInUser = await loginUser(credentials);
+    setUser(signedInUser);
+    return signedInUser;
   };
 
   const register = async (details) => {
-    const { data } = await api.post("/auth/register", details);
-    setUser(data.data.user);
-    return data.data.user;
+    const createdUser = await registerUser(details);
+    setUser(createdUser);
+    return createdUser;
   };
 
   const logout = async () => {
-    await api.post("/auth/logout");
+    await logoutUser();
     setUser(null);
   };
 

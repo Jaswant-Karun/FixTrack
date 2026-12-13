@@ -53,16 +53,19 @@ FixTrack/
 │       ├── services/     Axios API client and query parameter helpers
 │       └── test/         React Testing Library workflow tests
 └── server/
+    ├── .env.example
+    ├── .gitignore
     ├── app.js
     ├── server.js
     ├── package.json
     ├── vitest.config.js
-    ├── config/           MongoDB connection
+    ├── config/           MongoDB connection and disconnect management
     ├── controllers/      Authentication, ticket and admin workflows
-    ├── middleware/       Authentication, role checks, validation and errors
+    ├── middleware/       Authentication, role checks, request logging, validation and errors
     ├── models/           User, Ticket, Comment and Activity
     ├── routes/           REST API routes
     ├── scripts/          Administrative maintenance commands
+    ├── services/         Health status and shared service helpers
     ├── tests/            Supertest integration tests
     ├── utils/            Async wrapper and response/activity helpers
     └── validators/       express-validator request rules
@@ -95,7 +98,7 @@ Start MongoDB, then run both applications from the project root:
 npm run dev
 ```
 
-The Vite client is available at `http://localhost:5173`; the API listens on `http://localhost:5000`. The Vite development server proxies `/api` requests to the API. To run either service separately, use `npm run dev:client` or `npm run dev:server`.
+The Vite client is available at `http://localhost:5173`; the API listens on `http://localhost:5000`. The Vite development server proxies `/api` requests to the API. To run either service separately, use `npm run dev:client` or `npm run dev:server` (or `npm --prefix server start` for non-nodemon startup).
 
 ### Administrator setup
 

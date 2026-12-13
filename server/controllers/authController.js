@@ -11,13 +11,19 @@ function createToken(userId) {
   });
 }
 
-function setSessionCookie(res, token) {
-  res.cookie("fixtrack_token", token, {
+function cookieOptions() {
+  return {
     httpOnly: true,
     secure: process.env.COOKIE_SECURE === "true",
     sameSite: "lax",
-    maxAge: 24 * 60 * 60 * 1000,
     path: "/",
+  };
+}
+
+function setSessionCookie(res, token) {
+  res.cookie("fixtrack_token", token, {
+    ...cookieOptions(),
+    maxAge: 24 * 60 * 60 * 1000,
   });
 }
 
@@ -38,7 +44,7 @@ async function login(req, res, next) {
 }
 
 function logout(_req, res) {
-  res.clearCookie("fixtrack_token", { httpOnly: true, sameSite: "lax", path: "/" });
+  res.clearCookie("fixtrack_token", cookieOptions());
   return sendSuccess(res, { message: "You have been signed out" });
 }
 

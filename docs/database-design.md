@@ -1,0 +1,80 @@
+# FixTrack Database Design
+
+FixTrack uses MongoDB with Mongoose ODM across four core collections: `users`, `tickets`, `comments`, and `activities`.
+
+## Entity Relationships
+
+```text
+User (1) ────< creates (createdBy) ──── (N) Ticket
+User (1) ────< assigned to (assignedTo) ─ (N) Ticket
+User (1) ────< authors (author) ─────── (N) Comment
+User (1) ────< performs (performedBy) ─ (N) Activity
+Ticket (1) ──< has (ticket) ─────────── (N) Comment
+Ticket (1) ──< logs (ticket) ────────── (N) Activity
+```
+
+- A **User** can create many **Tickets**, be assigned many **Tickets** (when `ADMIN`), author many **Comments**, and perform many **Activity** entries.
+- A **Ticket** belongs to one creator (`createdBy`), optionally references one assignee (`assignedTo`), and owns chronological **Comments** and immutable **Activity** audit events.
+
+## Schemas & Constraints
+
+### 1. `User` (`server/models/User.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `name` | String | `required`, `trim`, `minlength: 2`, `maxlength: 80` | Display name |
+| `email` | String | `required`, `unique`, `lowercase`, `trim`, `maxlength: 254`, email regex | Normalized & uniquely indexed |
+| `password` | String | `required`, `minlength: 8`, `select: false` | Hashed via `bcryptjs` (`cost = 12`) in `pre("save")` |
+| `role` | String | `enum: ["USER", "ADMIN"]`, `default: "USER"` | Public signup always defaults to `USER` |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
+
+- **Password Protection**: `select: false` excludes `password` from normal queries (`find`, `findOne`, `findById`). Both `toJSON` and `toObject` transforms strip `password` and `__v`.
+- **Mass Assignment Protection**: Registration (`POST /api/auth/register`) and profile updates (`PATCH /api/auth/profile`) explicitly whitelist allowed fields (`name`, `email`, `password`) and never accept `role` from public endpoints.
+
+### 2. `Ticket` (`server/models/Ticket.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `ticketNumber` | String | `required`, `unique`, `index: true` | Auto-generated in `pre("validate")` |
+| `title` | String | `required`, `trim`, `minlength: 4`, `maxlength: 120` | Concise issue summary |
+| `description` | String | `required`, `trim`, `minlength: 10`, `maxlength: 5000` | Full issue details |
+| `category` | String | `enum: ["Hardware", "Software", "Network", "Account Access", "Other"]`, `required` | Service category |
+| `priority` | String | `enum: ["Low", "Medium", "High", "Critical"]`, `default: "Medium"` | Issue severity |
+| `status` | String | `enum: ["Open", "In Progress", "Resolved", "Closed", "Cancelled"]`, `default: "Open"` | Lifecycle state |
+| `createdBy` | ObjectId | `ref: "User"`, `required`, `index: true` | Derived from `req.user._id` |
+| `assignedTo` | ObjectId | `ref: "User"`, `default: null`, `index: true` | Assigned `ADMIN` user |
+| `resolutionDetails` | String | `trim`, `maxlength: 3000`, `default: ""` | Required when resolving |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
+
+- **Safe Ticket Number Generation**: `pre("validate")` sets `FT-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}` when absent, combining base-36 millisecond time with 32 bits of cryptographic randomness so concurrent inserts do not collide on a shared counter.
+- **Indexes**:
+  - Unique: `ticketNumber`
+  - Single-field: `createdBy`, `assignedTo`
+  - Compound: `{ status: 1, createdAt: -1 }`, `{ createdBy: 1, status: 1, updatedAt: -1 }`, `{ category: 1, priority: 1 }`
+  - Text: `{ title: "text", description: "text", ticketNumber: "text" }`
+
+### 3. `Comment` (`server/models/Comment.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |
+| `author` | ObjectId | `ref: "User"`, `required` | Derived from authenticated user |
+| `content` | String | `required`, `trim`, `minlength: 1`, `maxlength: 3000` | Message body |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
+
+- **Index**: `{ ticket: 1, createdAt: 1 }` supports chronological conversation reads.
+
+### 4. `Activity` (`server/models/Activity.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |
+| `performedBy` | ObjectId | `ref: "User"`, `required` | Authenticated actor |
+| `action` | String | `enum: ["created", "updated", "priority_changed", "status_changed", "assigned", "resolved", "commented"]`, `required` | Event type |
+| `previousValue` | String | `default: ""` | Prior state summary |
+| `newValue` | String | `default: ""` | Updated state summary |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Audit timestamps |
+
+- **Indexes**: `{ ticket: 1, createdAt: -1 }` for ticket history timelines and `{ createdAt: -1 }` for recent admin dashboard activity.
+
+## Duplicate Key & Validation Error Handling
+
+[errorHandler.js](../server/middleware/errorHandler.js) maps Mongoose/MongoDB errors into consistent JSON API responses:
+- MongoDB `11000` duplicate key errors -> HTTP `409 Conflict` with specific field-aware messages (`email`, `ticketNumber`).
+- Mongoose `ValidationError` & `CastError` -> HTTP `422 Unprocessable Entity`.

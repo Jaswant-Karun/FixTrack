@@ -35,16 +35,17 @@ export default function TicketTable({ tickets, admin = false, emptyTitle = "No r
         })}
       </div>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[700px] text-left text-sm">
+        <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-5 py-3.5">Request</th>
+              <th className="px-5 py-3.5">Ticket ID</th>
+              <th className="px-5 py-3.5">Title</th>
               {admin && <th className="px-5 py-3.5">Requester</th>}
               <th className="px-5 py-3.5">Category</th>
               <th className="px-5 py-3.5">Priority</th>
               <th className="px-5 py-3.5">Status</th>
-              <th className="px-5 py-3.5">Updated</th>
-              <th className="px-5 py-3.5"><span className="sr-only">Open</span></th>
+              <th className="px-5 py-3.5">Created</th>
+              <th className="px-5 py-3.5 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -52,18 +53,20 @@ export default function TicketTable({ tickets, admin = false, emptyTitle = "No r
               const detailsPath = admin ? `/admin/tickets/${ticket._id}` : `/app/tickets/${ticket._id}`;
               return (
                 <tr key={ticket._id} className="transition hover:bg-slate-50/80">
-                  <td className="max-w-[22rem] px-5 py-4">
+                  <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-semibold text-slate-600">
+                    <Link to={detailsPath} className="hover:text-brand-700">{ticket.ticketNumber}</Link>
+                  </td>
+                  <td className="max-w-[20rem] px-5 py-4">
                     <Link to={detailsPath} className="block truncate font-semibold text-navy-950 hover:text-brand-700">{ticket.title}</Link>
-                    <span className="mt-1 block text-xs text-slate-400">{ticket.ticketNumber}</span>
                   </td>
                   {admin && <td className="px-5 py-4 text-slate-600">{ticket.createdBy?.name || "—"}</td>}
                   <td className="px-5 py-4 text-slate-600">{ticket.category}</td>
                   <td className="px-5 py-4"><PriorityBadge priority={ticket.priority} /></td>
                   <td className="px-5 py-4"><StatusBadge status={ticket.status} /></td>
-                  <td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDate(ticket.updatedAt)}</td>
-                  <td className="px-5 py-4">
-                    <Link to={detailsPath} aria-label={`Open ${ticket.ticketNumber}`} className="inline-flex rounded-lg p-2 text-slate-400 hover:bg-brand-50 hover:text-brand-700">
-                      <ArrowUpRight className="h-4 w-4" />
+                  <td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDate(ticket.createdAt || ticket.updatedAt)}</td>
+                  <td className="px-5 py-4 text-right">
+                    <Link to={detailsPath} aria-label={`Open ${ticket.ticketNumber}`} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">
+                      Open <ArrowUpRight className="h-3.5 w-3.5" />
                     </Link>
                   </td>
                 </tr>

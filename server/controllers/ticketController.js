@@ -125,13 +125,21 @@ async function ticketSummary(req, res) {
   const filter = req.user.role === "ADMIN"
     ? {}
     : { $or: [{ createdBy: req.user._id }, { assignedTo: req.user._id }] };
-  const [total, grouped] = await Promise.all([
+  const [total, grouped, accessibleTicketIds] = await Promise.all([
     Ticket.countDocuments(filter),
     Ticket.aggregate([
       { $match: filter },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
+    Ticket.find(filter).distinct("_id"),
   ]);
+  const recentActivity = accessibleTicketIds.length
+    ? await Activity.find({ ticket: { $in: accessibleTicketIds } })
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .populate("performedBy", "name role")
+        .populate("ticket", "ticketNumber title")
+    : [];
   const byStatus = Object.fromEntries(grouped.map(({ _id, count }) => [_id, count]));
   return sendSuccess(res, {
     total,
@@ -139,6 +147,7 @@ async function ticketSummary(req, res) {
     inProgress: byStatus["In Progress"] || 0,
     resolved: byStatus.Resolved || 0,
     cancelled: byStatus.Cancelled || 0,
+    recentActivity,
   });
 }
 
@@ -244,7 +253,9 @@ async function updateStatus(req, res) {
 
   const previousStatus = ticket.status;
   ticket.status = nextStatus;
-  if (req.body.resolutionDetails !== undefined) ticket.resolutionDetails = req.body.resolutionDetails;
+  if (req.body.resolutionDetails?.trim()) {
+    ticket.resolutionDetails = req.body.resolutionDetails.trim();
+  }
   await ticket.save();
   await recordActivity({
     ticket: ticket._id,
@@ -263,8 +274,9 @@ async function assignTicket(req, res) {
   const previousAssignee = ticket.assignedTo ? await User.findById(ticket.assignedTo) : null;
   let assignee = null;
   if (assignedTo) {
-    assignee = await User.findOne({ _id: assignedTo, role: "ADMIN" });
-    if (!assignee) throw httpError("Assignee must be an administrator", 422);
+    assignee = await User.findById(assignedTo);
+    if (!assignee) throw httpError("Assignee account not found", 404);
+    if (assignee.role !== "ADMIN") throw httpError("Assignee must be an administrator", 422);
   }
   const previousValue = previousAssignee?.name || "Unassigned";
   const newValue = assignedTo?.toString() || "";

@@ -12,9 +12,10 @@ const activitySchema = new mongoose.Schema(
     previousValue: { type: String, default: "" },
     newValue: { type: String, default: "" },
   },
-  { timestamps: { createdAt: true, updatedAt: false } },
+  { timestamps: true },
 );
 
 activitySchema.index({ ticket: 1, createdAt: -1 });
+activitySchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Activity", activitySchema);

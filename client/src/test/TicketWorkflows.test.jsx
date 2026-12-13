@@ -46,11 +46,29 @@ describe("ticket and admin frontend workflows", () => {
     del.mockReset();
   });
 
-  it("renders user dashboard summary counts and recent tickets", async () => {
+  it("renders user dashboard summary counts, recent tickets, and recent activity", async () => {
     get.mockImplementation((url) => {
       if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
       if (url === "/tickets/summary") {
-        return Promise.resolve({ data: { data: { total: 3, open: 2, inProgress: 1, resolved: 0 } } });
+        return Promise.resolve({
+          data: {
+            data: {
+              total: 3,
+              open: 2,
+              inProgress: 1,
+              resolved: 0,
+              recentActivity: [
+                {
+                  _id: "act1",
+                  action: "created",
+                  createdAt: "2026-12-10T10:00:00.000Z",
+                  performedBy: { name: "Avery Member" },
+                  ticket: { _id: "t1", ticketNumber: "FT-1001" },
+                },
+              ],
+            },
+          },
+        });
       }
       if (url === "/tickets") {
         return Promise.resolve({
@@ -64,6 +82,7 @@ describe("ticket and admin frontend workflows", () => {
                   category: "Network",
                   priority: "High",
                   status: "Open",
+                  createdAt: "2026-12-10T10:00:00.000Z",
                   updatedAt: "2026-12-10T10:00:00.000Z",
                 },
               ],
@@ -76,9 +95,76 @@ describe("ticket and admin frontend workflows", () => {
 
     renderWithProviders(<UserDashboard />);
 
+    expect(await screen.findByRole("heading", { name: "Welcome back, Avery Member" })).toBeInTheDocument();
     expect((await screen.findAllByText("VPN drops every ten minutes")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("FT-1001").length).toBeGreaterThan(0);
+    expect(screen.getByText("Recent activity")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /New request/i })).toHaveAttribute("href", "/app/tickets/new");
+  });
+
+  it("shows a newly created ticket on the dashboard after refreshing", async () => {
+    const user = userEvent.setup();
+    const createdTickets = [];
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets/summary") {
+        return Promise.resolve({
+          data: {
+            data: {
+              total: createdTickets.length,
+              open: createdTickets.length,
+              inProgress: 0,
+              resolved: 0,
+              recentActivity: createdTickets.map((t) => ({
+                _id: `act-${t._id}`,
+                action: "created",
+                createdAt: t.createdAt,
+                performedBy: { name: memberUser.name },
+                ticket: { _id: t._id, ticketNumber: t.ticketNumber },
+              })),
+            },
+          },
+        });
+      }
+      if (url === "/tickets") {
+        return Promise.resolve({ data: { data: { tickets: createdTickets } } });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    post.mockImplementation((url, payload) => {
+      if (url === "/tickets") {
+        const ticket = {
+          _id: "t-refresh-1",
+          ticketNumber: "FT-REF1",
+          ...payload,
+          status: "Open",
+          createdAt: "2026-12-13T10:00:00.000Z",
+          updatedAt: "2026-12-13T10:00:00.000Z",
+        };
+        createdTickets.push(ticket);
+        return Promise.resolve({ data: { data: { ticket } } });
+      }
+      return Promise.reject(new Error(`Unexpected POST ${url}`));
+    });
+
+    const firstMount = renderWithProviders(
+      <Routes>
+        <Route path="/app/tickets/new" element={<CreateTicketPage />} />
+        <Route path="/app/tickets/:id" element={<h1>Created</h1>} />
+      </Routes>,
+      { initialEntries: ["/app/tickets/new"] },
+    );
+
+    await user.type(await screen.findByLabelText("Title"), "Monitor flickering on dock");
+    await user.type(screen.getByLabelText("Description"), "External display flickers when connected over USB-C.");
+    await user.click(screen.getByRole("button", { name: "Submit request" }));
+    expect(await screen.findByRole("heading", { name: "Created" })).toBeInTheDocument();
+
+    firstMount.unmount();
+    renderWithProviders(<UserDashboard />);
+    expect((await screen.findAllByText("Monitor flickering on dock")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("FT-REF1").length).toBeGreaterThan(0);
   });
 
   it("submits a new ticket and navigates to ticket details", async () => {

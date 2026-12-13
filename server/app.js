@@ -4,6 +4,8 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
+const requestLogger = require("./middleware/requestLogger");
+const { getHealthStatus } = require("./services/healthService");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -18,9 +20,10 @@ app.use(
 );
 app.use(express.json({ limit: "20kb" }));
 app.use(cookieParser());
+app.use(requestLogger);
 
 app.get("/api/health", (_req, res) => {
-  res.json({ success: true, data: { status: "ok" } });
+  res.json({ success: true, data: getHealthStatus() });
 });
 
 app.use("/api/auth", require("./routes/authRoutes"));

@@ -3,6 +3,12 @@ function notFound(req, res, next) {
   next(new Error(`Route not found: ${req.method} ${req.originalUrl}`));
 }
 
+function duplicateKeyMessage(error) {
+  if (error.keyPattern?.email) return "An account with this email already exists";
+  if (error.keyPattern?.ticketNumber) return "A ticket with this number already exists";
+  return "A record with that value already exists";
+}
+
 function errorHandler(error, _req, res, _next) {
   let status = res.statusCode >= 400 ? res.statusCode : error.statusCode || 500;
   if (error.code === 11000) status = 409;
@@ -12,7 +18,7 @@ function errorHandler(error, _req, res, _next) {
     status === 500
       ? "An unexpected error occurred"
       : error.code === 11000
-        ? "A record with that value already exists"
+        ? duplicateKeyMessage(error)
         : error.name === "CastError"
           ? "Invalid resource identifier"
           : error.message;

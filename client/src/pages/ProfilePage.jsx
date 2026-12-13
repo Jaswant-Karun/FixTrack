@@ -3,7 +3,8 @@ import { ShieldCheck, UserRound } from "lucide-react";
 import { Button, Card, Field, PageHeader } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import api, { getErrorMessage } from "../services/api";
+import { getErrorMessage } from "../services/api";
+import { updateUserProfile } from "../services/authService";
 
 export function ProfilePage() {
   const { user, setUser } = useAuth();
@@ -15,8 +16,8 @@ export function ProfilePage() {
     const form = Object.fromEntries(new FormData(event.currentTarget));
     setSaving(true);
     try {
-      const { data } = await api.patch("/auth/profile", form);
-      setUser(data.data.user);
+      const updatedUser = await updateUserProfile(form);
+      setUser(updatedUser);
       notify("Profile updated");
     } catch (error) {
       notify(getErrorMessage(error), "error");

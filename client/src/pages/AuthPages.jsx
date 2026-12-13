@@ -1,10 +1,34 @@
 import { useState } from "react";
-import { ArrowLeft, LifeBuoy } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, Eye, EyeOff, LifeBuoy } from "lucide-react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Field, Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../services/api";
+
+function PasswordField({ label, ...props }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
+      <div className="relative">
+        <input
+          {...props}
+          type={visible ? "text" : "password"}
+          className="w-full rounded-lg border border-slate-300 py-2.5 pl-3 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((current) => !current)}
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition hover:text-slate-600"
+        >
+          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      </div>
+    </label>
+  );
+}
 
 function AuthFrame({ title, description, children, footer }) {
   return (
@@ -38,21 +62,30 @@ function AuthFrame({ title, description, children, footer }) {
 }
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { user, loading: authLoading, login } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const notify = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  if (!authLoading && user) {
+    return <Navigate to={user.role === "ADMIN" ? "/admin" : "/app"} replace />;
+  }
+
   const submit = async (event) => {
     event.preventDefault();
+    const formData = Object.fromEntries(new FormData(event.currentTarget));
+    if (!formData.email?.trim() || !formData.password) {
+      setError("Enter both your email address and password");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const user = await login(Object.fromEntries(new FormData(event.currentTarget)));
-      notify(`Welcome back, ${user.name}`);
-      navigate(user.role === "ADMIN" ? "/admin" : location.state?.from || "/app", { replace: true });
+      const signedInUser = await login({ email: formData.email.trim(), password: formData.password });
+      notify(`Welcome back, ${signedInUser.name}`);
+      navigate(signedInUser.role === "ADMIN" ? "/admin" : location.state?.from || "/app", { replace: true });
     } catch (requestError) {
       const message = getErrorMessage(requestError);
       setError(message);
@@ -71,35 +104,49 @@ export function LoginPage() {
       <form className="space-y-5" onSubmit={submit}>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Field label="Email address" name="email" type="email" autoComplete="email" placeholder="you@company.com" required />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" required />
-        <Button type="submit" loading={loading} className="w-full">{loading ? "Signing in..." : "Sign in"}</Button>
+        <PasswordField label="Password" name="password" autoComplete="current-password" placeholder="Enter your password" required />
+        <Button type="submit" loading={loading} disabled={loading} className="w-full">{loading ? "Signing in..." : "Sign in"}</Button>
       </form>
     </AuthFrame>
   );
 }
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { user, loading: authLoading, register } = useAuth();
   const navigate = useNavigate();
   const notify = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  if (!authLoading && user) {
+    return <Navigate to={user.role === "ADMIN" ? "/admin" : "/app"} replace />;
+  }
+
   const submit = async (event) => {
     event.preventDefault();
-    setLoading(true);
     setError("");
     const formData = Object.fromEntries(new FormData(event.currentTarget));
-    if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
-      setLoading(false);
+    if (!formData.name || formData.name.trim().length < 2) {
+      setError("Name must be at least 2 characters");
       return;
     }
-    delete formData.confirmPassword;
+    if (formData.password.length < 8) {
+      setError("Password must be at least 8 characters");
+      return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
+    setLoading(true);
     try {
-      const user = await register(formData);
+      const createdUser = await register({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+      });
       notify("Your account is ready");
-      navigate(user.role === "ADMIN" ? "/admin" : "/app", { replace: true });
+      navigate(createdUser.role === "ADMIN" ? "/admin" : "/app", { replace: true });
     } catch (requestError) {
       const message = getErrorMessage(requestError);
       setError(message);
@@ -119,9 +166,9 @@ export function RegisterPage() {
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Field label="Full name" name="name" autoComplete="name" placeholder="Your name" minLength={2} maxLength={80} required />
         <Field label="Email address" name="email" type="email" autoComplete="email" placeholder="you@company.com" required />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} placeholder="At least 8 characters" required />
-        <Field label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} placeholder="Enter your password again" required />
-        <Button type="submit" loading={loading} className="mt-2 w-full">{loading ? "Creating account..." : "Create account"}</Button>
+        <PasswordField label="Password" name="password" autoComplete="new-password" minLength={8} maxLength={128} placeholder="At least 8 characters" required />
+        <PasswordField label="Confirm password" name="confirmPassword" autoComplete="new-password" minLength={8} placeholder="Enter your password again" required />
+        <Button type="submit" loading={loading} disabled={loading} className="mt-2 w-full">{loading ? "Creating account..." : "Create account"}</Button>
         <p className="text-center text-xs leading-5 text-slate-400">Your account is created with member access. Administrator access is managed by your FixTrack administrator.</p>
       </form>
     </AuthFrame>

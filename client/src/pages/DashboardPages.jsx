@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import { Card, DashboardSkeleton, EmptyState, ErrorState, PageHeader, formatDate } from "../components/ui";
 import TicketTable from "../components/TicketTable";
+import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
 
 const chartColors = ["#3978e8", "#f59e0b", "#10b981", "#94a3b8", "#ef4444"];
@@ -38,6 +39,7 @@ function MetricCard({ label, value, icon: Icon, tone }) {
 }
 
 export function UserDashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -46,7 +48,7 @@ export function UserDashboard() {
     try {
       const [summary, tickets] = await Promise.all([
         api.get("/tickets/summary"),
-        api.get("/tickets", { params: { limit: 5, sortBy: "updatedAt" } }),
+        api.get("/tickets", { params: { limit: 5, sortBy: "createdAt", order: "desc" } }),
       ]);
       setData({ summary: summary.data.data, tickets: tickets.data.data.tickets });
     } catch (requestError) {
@@ -59,12 +61,13 @@ export function UserDashboard() {
   if (!data) return <DashboardSkeleton cards={4} />;
 
   const { summary, tickets } = data;
+  const recentActivity = summary.recentActivity || [];
   return (
     <>
       <PageHeader
         eyebrow="Your workspace"
-        title="Good to see you"
-        description="Here’s a current view of your service requests."
+        title={user?.name ? `Welcome back, ${user.name}` : "Welcome back"}
+        description="Monitor your submitted requests, track progress, and report new issues."
         action={<Link to="/app/tickets/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" /> New request</Link>}
       />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
@@ -74,15 +77,39 @@ export function UserDashboard() {
         <MetricCard label="In progress" value={summary.inProgress} icon={Activity} tone="navy" />
         <MetricCard label="Resolved" value={summary.resolved} icon={CheckCircle2} tone="green" />
       </div>
-      <div className="mt-8 flex items-center justify-between">
+      <div className="mt-8 grid gap-5 xl:grid-cols-[1.5fr_0.8fr]">
         <div>
-          <h2 className="text-lg font-semibold text-navy-950">Recent requests</h2>
-          <p className="mt-1 text-sm text-slate-500">The latest updates across your tickets.</p>
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-navy-950">Recent tickets</h2>
+              <p className="mt-1 text-sm text-slate-500">Your latest service requests and their current status.</p>
+            </div>
+            <Link to="/app/tickets" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-800">View all <ArrowRight className="h-4 w-4" /></Link>
+          </div>
+          <TicketTable tickets={tickets} emptyTitle="Your workspace is clear" emptyDescription="Create a request when you need help with a service issue." />
         </div>
-        <Link to="/app/tickets" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-800">View all <ArrowRight className="h-4 w-4" /></Link>
-      </div>
-      <div className="mt-4">
-        <TicketTable tickets={tickets} emptyTitle="Your workspace is clear" emptyDescription="Create a request when you need help with a service issue." />
+        <Card className="p-5">
+          <h2 className="font-semibold text-navy-950">Recent activity</h2>
+          <p className="mt-1 text-xs text-slate-500">Latest updates on your requests</p>
+          <div className="mt-5 space-y-4">
+            {recentActivity.length ? recentActivity.map((item) => (
+              <div key={item._id} className="flex gap-3">
+                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-500" />
+                <div className="min-w-0">
+                  <p className="text-sm leading-5 text-slate-700">
+                    <strong>{item.performedBy?.name || "Support"}</strong> {item.action.replaceAll("_", " ")}{" "}
+                    {item.ticket ? (
+                      <Link className="font-medium text-brand-700 hover:underline" to={`/app/tickets/${item.ticket._id}`}>
+                        {item.ticket.ticketNumber}
+                      </Link>
+                    ) : "a request"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">{formatDate(item.createdAt)}</p>
+                </div>
+              </div>
+            )) : <p className="py-6 text-sm text-slate-400">Activity will appear when your tickets are created or updated.</p>}
+          </div>
+        </Card>
       </div>
     </>
   );

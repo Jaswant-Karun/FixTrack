@@ -13,12 +13,35 @@ function validateEnvironment() {
   }
 }
 
+let httpServer;
+let shuttingDown = false;
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} received; shutting down FixTrack API...`);
+  try {
+    if (httpServer) {
+      await new Promise((resolve, reject) => {
+        httpServer.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+    await connectDatabase.disconnectDatabase();
+    process.exit(0);
+  } catch (error) {
+    console.error("Error during graceful shutdown:", error.message);
+    process.exit(1);
+  }
+}
+
 async function start() {
   validateEnvironment();
   await connectDatabase();
-  app.listen(port, () => {
+  httpServer = app.listen(port, () => {
     console.log(`FixTrack API listening on port ${port}`);
   });
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 start().catch((error) => {

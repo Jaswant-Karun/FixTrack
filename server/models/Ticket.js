@@ -7,7 +7,7 @@ const statuses = ["Open", "In Progress", "Resolved", "Closed", "Cancelled"];
 
 const ticketSchema = new mongoose.Schema(
   {
-    ticketNumber: { type: String, unique: true, index: true },
+    ticketNumber: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true, trim: true, minlength: 4, maxlength: 120 },
     description: { type: String, required: true, trim: true, minlength: 10, maxlength: 5000 },
     category: { type: String, enum: categories, required: true },
@@ -27,6 +27,7 @@ ticketSchema.pre("validate", function generateTicketNumber() {
 });
 
 ticketSchema.index({ status: 1, createdAt: -1 });
+ticketSchema.index({ createdBy: 1, status: 1, updatedAt: -1 });
 ticketSchema.index({ category: 1, priority: 1 });
 ticketSchema.index({ title: "text", description: "text", ticketNumber: "text" });
 

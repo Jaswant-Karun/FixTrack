@@ -8,4 +8,12 @@ async function connectDatabase(uri = process.env.MONGODB_URI) {
   return mongoose.connection;
 }
 
+async function disconnectDatabase() {
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
+}
+
+connectDatabase.disconnectDatabase = disconnectDatabase;
+
 module.exports = connectDatabase;
