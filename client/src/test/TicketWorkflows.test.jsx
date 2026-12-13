@@ -466,7 +466,7 @@ describe("ticket and admin frontend workflows", () => {
     );
 
     expect(await screen.findByText("Ticket created")).toBeInTheDocument();
-    expect(screen.getByText("FT-PERSIST")).toBeInTheDocument();
+    expect(screen.getAllByText("FT-PERSIST")).toHaveLength(2);
 
     await user.type(screen.getByLabelText("Add a comment"), "Attached certificate serial number.");
     await user.click(screen.getByRole("button", { name: /Send comment/i }));
@@ -483,5 +483,64 @@ describe("ticket and admin frontend workflows", () => {
     expect(await screen.findByText("Attached certificate serial number.")).toBeInTheDocument();
     expect(screen.getByText("Comment added")).toBeInTheDocument();
     expect(screen.getByText("Ticket created")).toBeInTheDocument();
+  });
+
+  it("debounces search, preserves filters during pagination, shows empty search state, and clears filters", async () => {
+    const user = userEvent.setup();
+    get.mockImplementation((url, config) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets") {
+        const hasSearch = Boolean(config?.params?.search);
+        if (hasSearch) {
+          return Promise.resolve({
+            data: { data: { tickets: [] }, meta: { page: 1, pages: 1, total: 0 } },
+          });
+        }
+        return Promise.resolve({
+          data: {
+            data: {
+              tickets: [
+                {
+                  _id: "t-pg-1",
+                  ticketNumber: "FT-PG1",
+                  title: "Paginated ticket",
+                  category: "Software",
+                  priority: "Medium",
+                  status: "Open",
+                  createdAt: "2026-12-10T10:00:00.000Z",
+                  updatedAt: "2026-12-10T10:00:00.000Z",
+                },
+              ],
+            },
+            meta: { page: config?.params?.page || 1, pages: 2, total: 15 },
+          },
+        });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderWithProviders(<TicketListPage />);
+
+    expect((await screen.findAllByText("Paginated ticket")).length).toBeGreaterThan(0);
+    expect(screen.getByText("15 tickets found")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Priority"), "High");
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith("/tickets", {
+      params: { page: 1, limit: 10, sortBy: "updatedAt", order: "desc", priority: "High" },
+    }));
+
+    await user.click(screen.getByRole("button", { name: /Next/i }));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith("/tickets", {
+      params: { page: 2, limit: 10, sortBy: "updatedAt", order: "desc", priority: "High" },
+    }));
+
+    await user.type(screen.getByLabelText("Search tickets"), "nonexistent");
+    await waitFor(() => expect(screen.getByText("No matching tickets")).toBeInTheDocument(), { timeout: 2000 });
+
+    const clearButtons = screen.getAllByRole("button", { name: "Clear filters" });
+    await user.click(clearButtons[0]);
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith("/tickets", {
+      params: { page: 1, limit: 10, sortBy: "updatedAt", order: "desc" },
+    }));
   });
 });

@@ -561,4 +561,62 @@ describe("ticket workflows", () => {
     ]);
     expect(editActivityAttempt.status).toBe(404);
   });
+
+  it("supports combined search, assignee, creation date range, sorting, and pagination", async () => {
+    const owner = await createUser({ name: "Search Tester" });
+    const janTicket = await Ticket.create({
+      title: "VPN gateway timeout",
+      description: "Gateway drops packets during peak hours.",
+      category: "Network",
+      priority: "High",
+      status: "In Progress",
+      createdBy: owner._id,
+      assignedTo: admin._id,
+      createdAt: new Date("2026-01-10T10:00:00.000Z"),
+      updatedAt: new Date("2026-01-10T10:00:00.000Z"),
+    });
+    await Ticket.create({
+      title: "VPN certificate renewal",
+      description: "Need renewal before next month.",
+      category: "Network",
+      priority: "Low",
+      status: "Open",
+      createdBy: owner._id,
+      assignedTo: null,
+      createdAt: new Date("2026-02-15T10:00:00.000Z"),
+      updatedAt: new Date("2026-02-15T10:00:00.000Z"),
+    });
+
+    const combined = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", adminCookie)
+      .query({
+        search: "gateway",
+        status: "In Progress",
+        category: "Network",
+        priority: "High",
+        assignedTo: admin.id,
+        createdFrom: "2026-01-01",
+        createdTo: "2026-01-31",
+        sortBy: "createdAt",
+        order: "asc",
+        page: 1,
+        limit: 5,
+      });
+    const unassignedSearch = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", adminCookie)
+      .query({ assignedTo: "unassigned", search: "certificate" });
+    const badDate = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", adminCookie)
+      .query({ createdFrom: "not-a-date" });
+
+    expect(combined.status).toBe(200);
+    expect(combined.body.data.tickets).toHaveLength(1);
+    expect(combined.body.data.tickets[0]._id).toBe(janTicket.id);
+    expect(unassignedSearch.status).toBe(200);
+    expect(unassignedSearch.body.data.tickets).toHaveLength(1);
+    expect(badDate.status).toBe(422);
+  });
 });

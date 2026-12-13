@@ -34,6 +34,8 @@ FixTrack/
 ├── .gitignore
 ├── package.json
 ├── README.md
+├── docs/
+│   └── database-design.md
 ├── screenshots/
 │   ├── landing.png
 │   └── landing-mobile.png
@@ -46,11 +48,11 @@ FixTrack/
 │       ├── App.jsx
 │       ├── main.jsx
 │       ├── styles.css
-│       ├── components/   Shared UI, skeletons, navigation guards, ticket forms and tables
+│       ├── components/   Shared UI, Modal, skeletons, navigation guards, ticket forms and tables
 │       ├── context/      Authentication and toast providers
 │       ├── layouts/      Responsive authenticated workspace shell
-│       ├── pages/        Public, member and administrator pages
-│       ├── services/     Axios API client and query parameter helpers
+│       ├── pages/        Public (Landing, NotFound), Auth, Dashboards, Tickets, Profile, Admin
+│       ├── services/     Axios API client, authService, and query parameter helpers
 │       └── test/         React Testing Library workflow tests
 └── server/
     ├── .env.example
@@ -192,8 +194,8 @@ npm run build
 ```
 
 Verified test and build coverage:
-- **Backend (`npm run test:server`)**: 13 passed across 2 test files (`tests/api.test.js` with 12 tests and `tests/health.test.js` with 1 test) using `mongodb-memory-server` (MongoDB 7.0.24) and Supertest. Covers registration, password hashing, duplicate email prevention, invalid credentials, input validation, ticket CRUD, ownership isolation (`GET`/`PUT`/`DELETE`/comments/activity), search/filter/pagination/priority-severity sorting, admin RBAC enforcement, assignment, status transitions, resolution validation, comments, and activity tracking.
-- **Frontend (`npm run test:client`)**: 9 passed across 2 test files (`src/test/AuthPages.test.jsx` with 4 tests and `src/test/TicketWorkflows.test.jsx` with 5 tests) using Vitest and React Testing Library (with mocked Axios client). Covers login, registration validation, user dashboard rendering, ticket creation, ticket filtering, comments, confirmation-dialog cancellation, and admin ticket/user management.
+- **Backend (`npm run test:server`)**: 23 passed across 3 test files (`tests/api.test.js` with 17 tests, `tests/models.test.js` with 4 tests, and `tests/health.test.js` with 2 tests) using `mongodb-memory-server` (MongoDB 7.0.24) and Supertest. Covers health/404 handling, Mongoose schema validation/uniqueness, registration, password hashing, duplicate email prevention, invalid/expired tokens, logout cookie clearing, ticket CRUD, ownership isolation (`GET`/`PUT`/`DELETE`/comments/activity), search/filter/pagination/priority-severity sorting, admin RBAC enforcement, role-change safeguards, assignment, status transitions, resolution retention, comments, and activity tracking.
+- **Frontend (`npm run test:client`)**: 18 passed across 3 test files (`src/test/UiAndRouting.test.jsx` with 2 tests, `src/test/AuthPages.test.jsx` with 8 tests, and `src/test/TicketWorkflows.test.jsx` with 8 tests) using Vitest and React Testing Library (with mocked Axios client). Covers 404 routing, Modal, login/registration validation, password visibility toggle, route guards, expired-session handling, user/admin dashboards, ticket creation, filtering, comments, confirmation-dialog cancellation, persistence across refresh, and admin ticket/user management.
 - **Production build (`npm run build`)**: Vite production bundle builds cleanly (`client/dist/`).
 
 ## Screenshots and demo

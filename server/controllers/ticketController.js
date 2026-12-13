@@ -55,6 +55,19 @@ async function listTickets(req, res) {
   if (req.query.assignedTo && req.user.role === "ADMIN") {
     filter.assignedTo = req.query.assignedTo === "unassigned" ? null : req.query.assignedTo;
   }
+  if (req.query.createdFrom || req.query.createdTo) {
+    filter.createdAt = {};
+    if (req.query.createdFrom) {
+      filter.createdAt.$gte = new Date(req.query.createdFrom);
+    }
+    if (req.query.createdTo) {
+      const end = new Date(req.query.createdTo);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.createdTo)) {
+        end.setUTCHours(23, 59, 59, 999);
+      }
+      filter.createdAt.$lte = end;
+    }
+  }
   if (req.query.search?.trim()) {
     const expression = new RegExp(escapeRegex(req.query.search.trim()), "i");
     const search = [{ title: expression }, { description: expression }, { ticketNumber: expression }];

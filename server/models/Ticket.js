@@ -26,8 +26,10 @@ ticketSchema.pre("validate", function generateTicketNumber() {
   }
 });
 
+ticketSchema.index({ createdAt: -1 });
 ticketSchema.index({ status: 1, createdAt: -1 });
 ticketSchema.index({ createdBy: 1, status: 1, updatedAt: -1 });
+ticketSchema.index({ assignedTo: 1, status: 1, createdAt: -1 });
 ticketSchema.index({ category: 1, priority: 1 });
 ticketSchema.index({ title: "text", description: "text", ticketNumber: "text" });
 

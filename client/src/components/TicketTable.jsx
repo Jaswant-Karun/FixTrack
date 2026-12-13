@@ -2,9 +2,15 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import { Card, EmptyState, formatDate, PriorityBadge, StatusBadge } from "./ui";
 
-export default function TicketTable({ tickets, admin = false, emptyTitle = "No requests yet", emptyDescription = "New requests will appear here." }) {
+export default function TicketTable({
+  tickets,
+  admin = false,
+  emptyTitle = "No requests yet",
+  emptyDescription = "New requests will appear here.",
+  emptyAction = null,
+}) {
   if (!tickets.length) {
-    return <Card><EmptyState title={emptyTitle} description={emptyDescription} /></Card>;
+    return <Card><EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} /></Card>;
   }
   return (
     <Card className="overflow-hidden">

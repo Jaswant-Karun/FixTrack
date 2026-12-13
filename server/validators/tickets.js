@@ -49,6 +49,8 @@ const listRules = [
   query("order").optional({ values: "falsy" }).isIn(["asc", "desc"]).withMessage("Sort order must be asc or desc"),
   query("assignedTo").optional({ values: "falsy" }).custom((value) => value === "unassigned" || mongoose.isValidObjectId(value))
     .withMessage("Assignee filter is invalid"),
+  query("createdFrom").optional({ values: "falsy" }).isISO8601().withMessage("Start date must be a valid ISO date"),
+  query("createdTo").optional({ values: "falsy" }).isISO8601().withMessage("End date must be a valid ISO date"),
 ];
 
 module.exports = { idRule, createTicketRules, updateTicketRules, statusRules, assignRules, commentRules, listRules };

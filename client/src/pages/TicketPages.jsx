@@ -29,20 +29,50 @@ function activitySummary(item) {
   return item.newValue || "";
 }
 
+const defaultFilters = {
+  status: "",
+  category: "",
+  priority: "",
+  assignedTo: "",
+  createdFrom: "",
+  createdTo: "",
+  search: "",
+  sortBy: "updatedAt",
+  order: "desc",
+  limit: 10,
+};
+
 export function TicketListPage({ admin = false }) {
   const [tickets, setTickets] = useState([]);
+  const [admins, setAdmins] = useState([]);
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
-  const [filters, setFilters] = useState({ status: "", category: "", priority: "", search: "", sortBy: "updatedAt", order: "desc" });
+  const [filters, setFilters] = useState(defaultFilters);
   const [searchValue, setSearchValue] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!admin) return;
+    api.get("/admin/users", { params: { role: "ADMIN", limit: 100 } })
+      .then(({ data }) => setAdmins(data.data.users))
+      .catch(() => {});
+  }, [admin]);
+
+  useEffect(() => {
+    const trimmed = searchValue.trim();
+    if (trimmed === filters.search) return undefined;
+    const timer = window.setTimeout(() => {
+      setFilters((current) => (current.search === trimmed ? current : { ...current, search: trimmed }));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchValue, filters.search]);
 
   const load = useCallback(async (page = 1, activeFilters = filters) => {
     setLoading(true);
     setError("");
     try {
       const { data } = await api.get("/tickets", {
-        params: cleanParams({ page, limit: 10, sortBy: "updatedAt", ...activeFilters }),
+        params: cleanParams({ page, limit: activeFilters.limit, sortBy: "updatedAt", ...activeFilters }),
       });
       setTickets(data.data.tickets);
       setMeta(data.meta);
@@ -56,14 +86,28 @@ export function TicketListPage({ admin = false }) {
   useEffect(() => { load(1); }, [load]);
 
   const updateFilter = (key, value) => {
-    const next = { ...filters, [key]: value };
-    setFilters(next);
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
+
+  const clearFilters = () => {
+    setSearchValue("");
+    setFilters(defaultFilters);
   };
 
   const search = (event) => {
     event.preventDefault();
     updateFilter("search", searchValue.trim());
   };
+
+  const hasActiveFilters = Boolean(
+    filters.status ||
+      filters.category ||
+      filters.priority ||
+      filters.assignedTo ||
+      filters.createdFrom ||
+      filters.createdTo ||
+      filters.search,
+  );
 
   return (
     <>
@@ -74,45 +118,60 @@ export function TicketListPage({ admin = false }) {
         action={!admin && <Link to="/app/tickets/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"><span className="text-lg leading-none">+</span> New request</Link>}
       />
       <Card className="mb-4 p-4">
-        <div className="flex flex-col gap-3 lg:flex-row">
-          <form onSubmit={search} className="flex flex-1 gap-2">
-            <Field label="Search tickets" name="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Title or ticket number" className="flex-1" />
-            <Button type="submit" className="mt-[1.65rem]">Search</Button>
-          </form>
-          <div className="grid gap-3 sm:grid-cols-2 lg:w-[min(45rem,68%)] xl:grid-cols-5">
-            <Field as="select" label="Status" value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
-              <option value="">All statuses</option>
-              {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
-            </Field>
-            <Field as="select" label="Category" value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}>
-              <option value="">All categories</option>
-              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-            </Field>
-            <Field as="select" label="Priority" value={filters.priority} onChange={(event) => updateFilter("priority", event.target.value)}>
-              <option value="">All priorities</option>
-              {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
-            </Field>
-            <Field as="select" label="Sort by" value={filters.sortBy} onChange={(event) => updateFilter("sortBy", event.target.value)}>
-              <option value="updatedAt">Last updated</option>
-              <option value="createdAt">Date created</option>
-              <option value="title">Title</option>
-              <option value="priority">Priority</option>
-            </Field>
-            <Field as="select" label="Order" value={filters.order} onChange={(event) => updateFilter("order", event.target.value)}>
-              <option value="desc">Newest first</option>
-              <option value="asc">Oldest first</option>
+        <div className="space-y-3">
+          <div className="flex flex-col gap-3 lg:flex-row">
+            <form onSubmit={search} className="flex flex-1 gap-2">
+              <Field label="Search tickets" name="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Ticket number, title, or description" className="flex-1" />
+              <Button type="submit" className="mt-[1.65rem]">Search</Button>
+            </form>
+            <div className="grid gap-3 sm:grid-cols-2 lg:w-[min(45rem,68%)] xl:grid-cols-5">
+              <Field as="select" label="Status" value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
+                <option value="">All statuses</option>
+                {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
+              </Field>
+              <Field as="select" label="Category" value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}>
+                <option value="">All categories</option>
+                {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+              </Field>
+              <Field as="select" label="Priority" value={filters.priority} onChange={(event) => updateFilter("priority", event.target.value)}>
+                <option value="">All priorities</option>
+                {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+              </Field>
+              <Field as="select" label="Sort by" value={filters.sortBy} onChange={(event) => updateFilter("sortBy", event.target.value)}>
+                <option value="updatedAt">Recently updated</option>
+                <option value="createdAt">Date created</option>
+                <option value="priority">Highest priority</option>
+                <option value="title">Title</option>
+              </Field>
+              <Field as="select" label="Order" value={filters.order} onChange={(event) => updateFilter("order", event.target.value)}>
+                <option value="desc">Newest / highest first</option>
+                <option value="asc">Oldest / lowest first</option>
+              </Field>
+            </div>
+          </div>
+          <div className={`grid gap-3 sm:grid-cols-2 ${admin ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+            <Field type="date" label="Created from" value={filters.createdFrom} onChange={(event) => updateFilter("createdFrom", event.target.value)} />
+            <Field type="date" label="Created to" value={filters.createdTo} onChange={(event) => updateFilter("createdTo", event.target.value)} />
+            {admin && (
+              <Field as="select" label="Assigned to" value={filters.assignedTo} onChange={(event) => updateFilter("assignedTo", event.target.value)}>
+                <option value="">All assignees</option>
+                <option value="unassigned">Unassigned</option>
+                {admins.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
+              </Field>
+            )}
+            <Field as="select" label="Per page" value={filters.limit} onChange={(event) => updateFilter("limit", Number(event.target.value))}>
+              <option value={10}>10 per page</option>
+              <option value={20}>20 per page</option>
+              <option value={50}>50 per page</option>
             </Field>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">{meta.total} {meta.total === 1 ? "ticket" : "tickets"} found</p>
-          {(filters.status || filters.category || filters.priority || filters.search) && (
+          {hasActiveFilters && (
             <button
               type="button"
-              onClick={() => {
-                setSearchValue("");
-                setFilters({ status: "", category: "", priority: "", search: "", sortBy: "updatedAt", order: "desc" });
-              }}
+              onClick={clearFilters}
               className="text-xs font-semibold text-brand-700 hover:text-brand-800"
             >
               Clear filters
@@ -121,7 +180,17 @@ export function TicketListPage({ admin = false }) {
         </div>
       </Card>
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load(meta.page)} /></div>}
-      {loading ? <TableSkeleton rows={6} /> : <TicketTable tickets={tickets} admin={admin} />}
+      {loading ? (
+        <TableSkeleton rows={6} />
+      ) : (
+        <TicketTable
+          tickets={tickets}
+          admin={admin}
+          emptyTitle={hasActiveFilters ? "No matching tickets" : "No requests yet"}
+          emptyDescription={hasActiveFilters ? "Try adjusting your search query or clearing active filters." : "New requests will appear here."}
+          emptyAction={hasActiveFilters ? <Button variant="secondary" onClick={clearFilters}>Clear filters</Button> : null}
+        />
+      )}
       <div className="mt-4 flex items-center justify-between">
         <p className="text-xs text-slate-500">Page {meta.page} of {Math.max(1, meta.pages)}</p>
         <div className="flex gap-2">
