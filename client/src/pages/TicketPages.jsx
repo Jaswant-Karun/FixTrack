@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, PauseCircle, Pencil, PlayCircle, RotateCcw, Send, ShieldCheck, Sparkles, Timer, Unlink, UserRound, X, XCircle } from "lucide-react";
+import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, PauseCircle, Pencil, PlayCircle, RotateCcw, Send, ShieldCheck, Sparkles, Timer, Unlink, UserRound, UserRoundPlus, X, XCircle } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, SlaBadge, SlaCountdown, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
@@ -37,6 +37,9 @@ const activityLabels = {
   sla_paused: "SLA clock paused",
   sla_resumed: "SLA clock resumed",
   commented: "Comment added",
+  internal_note_added: "Internal note added",
+  followed: "Ticket followed",
+  unfollowed: "Ticket unfollowed",
 };
 
 function activitySummary(item) {
@@ -247,7 +250,7 @@ export function CreateTicketPage() {
   );
 }
 
-export function TicketDetailPage({ admin = false }) {
+export function TicketDetailPage({ admin = false, agent = false }) {
   const { id } = useParams();
   const { user } = useAuth();
   const notify = useToast();
@@ -267,6 +270,10 @@ export function TicketDetailPage({ admin = false }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [commentVisibility, setCommentVisibility] = useState("public");
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [followSaving, setFollowSaving] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmMajor, setConfirmMajor] = useState(false);
   const [majorReason, setMajorReason] = useState("");
@@ -282,18 +289,20 @@ export function TicketDetailPage({ admin = false }) {
   const [pendingResolve, setPendingResolve] = useState(false);
   const [slaPauseOpen, setSlaPauseOpen] = useState(false);
   const [slaPauseReason, setSlaPauseReason] = useState("");
-  const detailBase = admin ? "/admin/tickets" : "/app/tickets";
+  const detailBase = admin ? "/admin/tickets" : agent ? "/agent/tickets" : "/app/tickets";
+  const isStaff = ["ADMIN", "AGENT"].includes(user?.role);
   const canEdit = ticket && (admin || (ticket.createdBy?._id === user._id && ticket.status === "Open"));
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [ticketResponse, commentsResponse, activityResponse, teamsResponse] = await Promise.all([
+      const [ticketResponse, commentsResponse, activityResponse, teamsResponse, followResponse] = await Promise.all([
         api.get(`/tickets/${id}`),
         api.get(`/tickets/${id}/comments`),
         api.get(`/tickets/${id}/activity`),
         admin ? api.get("/teams/workload") : Promise.resolve(null),
+        api.get(`/tickets/${id}/follow`),
       ]);
       const loadedTicket = ticketResponse.data.data.ticket;
       setTicket(loadedTicket);
@@ -302,6 +311,8 @@ export function TicketDetailPage({ admin = false }) {
       setResolutionDetails(loadedTicket.resolutionDetails || "");
       setComments(commentsResponse.data.data.comments);
       setActivity(activityResponse.data.data.activity);
+      setIsFollowing(followResponse.data.data.isFollowing);
+      setFollowerCount(followResponse.data.data.followerCount);
       if (teamsResponse) {
         setSupportUsers(teamsResponse.data.data.agents);
         setTeams(teamsResponse.data.data.teams);
@@ -410,14 +421,31 @@ export function TicketDetailPage({ admin = false }) {
     if (!commentText.trim()) return;
     setSaving(true);
     try {
-      await api.post(`/tickets/${id}/comments`, { content: commentText });
+      await api.post(`/tickets/${id}/comments`, { content: commentText, visibility: commentVisibility });
       setCommentText("");
       await load();
-      notify("Comment added");
+      notify(commentVisibility === "internal" ? "Internal note added" : "Reply sent");
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleFollow = async () => {
+    setFollowSaving(true);
+    try {
+      const { data } = isFollowing
+        ? await api.delete(`/tickets/${id}/follow`)
+        : await api.post(`/tickets/${id}/follow`);
+      setIsFollowing(data.data.isFollowing);
+      setFollowerCount(data.data.followerCount);
+      notify(data.data.isFollowing ? "Following this ticket" : "Unfollowed this ticket");
+      await load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setFollowSaving(false);
     }
   };
 

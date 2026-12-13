@@ -609,7 +609,9 @@ async function claimTicket(req, res) {
 
 async function listComments(req, res) {
   await loadAccessibleTicket(req.params.id, req.user);
-  const comments = await Comment.find({ ticket: req.params.id })
+  const filter = { ticket: req.params.id };
+  if (req.user.role === "USER") filter.visibility = { $ne: "internal" };
+  const comments = await Comment.find(filter)
     .sort({ createdAt: 1, _id: 1 })
     .populate("author", "name role");
   return sendSuccess(res, { comments });
@@ -617,6 +619,11 @@ async function listComments(req, res) {
 
 async function addComment(req, res) {
   const ticket = await loadAccessibleTicket(req.params.id, req.user);
+  const visibility = req.body.visibility || "public";
+  const isInternal = visibility === "internal";
+  if (isInternal && !["AGENT", "ADMIN"].includes(req.user.role)) {
+    throw httpError("Only support staff can add internal notes", 403);
+  }
   if (["Closed", "Cancelled"].includes(ticket.status)) {
     throw httpError("Comments are disabled for closed or cancelled tickets", 409);
   }
@@ -631,20 +638,24 @@ async function addComment(req, res) {
       .filter(Boolean)
       .map((id) => id.toString()),
   );
+  const eligibleUsers = await User.find({
+    _id: { $in: [...eligibleIds] },
+    ...(isInternal ? { role: { $in: ["AGENT", "ADMIN"] } } : {}),
+  }).select("_id email");
+  const eligibleMentionIds = new Set(eligibleUsers.map((candidate) => candidate._id.toString()));
   const requestedMentionIds = (req.body.mentions || []).map((id) => id.toString());
-  if (requestedMentionIds.some((id) => !eligibleIds.has(id))) {
+  if (requestedMentionIds.some((id) => !eligibleMentionIds.has(id))) {
     throw httpError("Mentions must be ticket participants or members of its support team", 422);
   }
   const emailMentions = [...req.body.content.matchAll(/(?:^|\s)@([\w.+-]+@[\w.-]+\.[A-Za-z]{2,})/g)]
     .map((match) => match[1].toLowerCase());
-  const emailMentionUsers = emailMentions.length
-    ? await User.find({ _id: { $in: [...eligibleIds] }, email: { $in: emailMentions } }).select("_id")
-    : [];
+  const emailMentionUsers = eligibleUsers.filter((candidate) => emailMentions.includes(candidate.email.toLowerCase()));
   const mentionedIds = [...new Set([...requestedMentionIds, ...emailMentionUsers.map((user) => user._id.toString())])];
   const comment = await Comment.create({
     ticket: ticket._id,
     author: req.user._id,
     content: req.body.content,
+    visibility,
     mentions: mentionedIds,
   });
   if (["ADMIN", "AGENT"].includes(req.user.role) && !ticket.firstResponseAt) {
@@ -656,19 +667,42 @@ async function addComment(req, res) {
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
-    action: "commented",
-    newValue: "Added a comment",
+    action: isInternal ? "internal_note_added" : "commented",
+    newValue: isInternal ? "Internal note added" : "Added a comment",
   });
   const teamRecipients = [...(team?.members || []), team?.leader].filter(Boolean);
-  await notifyTicketParticipants({
-    ticket,
-    type: "new_comment",
-    title: `New comment: ${ticket.ticketNumber}`,
-    message: `${req.user.name} commented on "${ticket.title}".`,
-    eventKey: `ticket-comment:${comment._id}`,
-    excludeUserId: req.user._id,
-    additionalRecipients: teamRecipients,
-  });
+  const followerTicket = await Ticket.findById(ticket._id).select("+followers").lean();
+  const followerIds = followerTicket?.followers || [];
+  if (isInternal) {
+    const staffRecipients = await User.find({
+      _id: { $in: [...eligibleIds, ...followerIds] },
+      role: { $in: ["AGENT", "ADMIN"] },
+    }).distinct("_id");
+    await notifyUsers({
+      recipients: staffRecipients,
+      type: "new_comment",
+      title: `Internal note: ${ticket.ticketNumber}`,
+      message: `Support added an internal note to "${ticket.title}".`,
+      eventKey: `ticket-comment:${comment._id}`,
+      ticketId: ticket._id,
+      excludeUserId: req.user._id,
+    });
+  } else {
+    const currentParticipants = new Set([...eligibleIds]);
+    const adminFollowers = await User.find({
+      _id: { $in: followerIds },
+      role: "ADMIN",
+    }).distinct("_id");
+    await notifyTicketParticipants({
+      ticket,
+      type: "new_comment",
+      title: `New comment: ${ticket.ticketNumber}`,
+      message: `${req.user.name} commented on "${ticket.title}".`,
+      eventKey: `ticket-comment:${comment._id}`,
+      excludeUserId: req.user._id,
+      additionalRecipients: [...teamRecipients, ...followerIds.filter((id) => currentParticipants.has(id.toString())), ...adminFollowers],
+    });
+  }
   if (mentionedIds.length) {
     await notifyUsers({
       recipients: mentionedIds,
@@ -686,10 +720,65 @@ async function addComment(req, res) {
 
 async function listActivity(req, res) {
   await loadAccessibleTicket(req.params.id, req.user);
-  const activity = await Activity.find({ ticket: req.params.id })
+  const filter = { ticket: req.params.id };
+  if (req.user.role === "USER") filter.action = { $ne: "internal_note_added" };
+  const activity = await Activity.find(filter)
     .sort({ createdAt: -1, _id: -1 })
     .populate("performedBy", "name role");
   return sendSuccess(res, { activity });
+}
+
+async function getFollowState(req, res) {
+  await loadAccessibleTicket(req.params.id, req.user);
+  const ticket = await Ticket.findById(req.params.id).select("+followers");
+  return sendSuccess(res, {
+    isFollowing: ticket.followers.some((follower) => follower.toString() === userId(req.user)),
+    followerCount: ticket.followers.length,
+  });
+}
+
+async function followTicket(req, res) {
+  await loadAccessibleTicket(req.params.id, req.user);
+  const ticket = await Ticket.findOneAndUpdate(
+    { _id: req.params.id, followers: { $ne: req.user._id } },
+    { $addToSet: { followers: req.user._id } },
+    { returnDocument: "after" },
+  ).select("+followers");
+  if (ticket) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "followed",
+      newValue: "Started following ticket",
+    });
+  }
+  const current = ticket || (await Ticket.findById(req.params.id).select("+followers"));
+  return sendSuccess(res, {
+    isFollowing: true,
+    followerCount: current.followers.length,
+  });
+}
+
+async function unfollowTicket(req, res) {
+  await loadAccessibleTicket(req.params.id, req.user);
+  const ticket = await Ticket.findOneAndUpdate(
+    { _id: req.params.id, followers: req.user._id },
+    { $pull: { followers: req.user._id } },
+    { returnDocument: "after" },
+  ).select("+followers");
+  if (ticket) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "unfollowed",
+      newValue: "Stopped following ticket",
+    });
+  }
+  const current = ticket || (await Ticket.findById(req.params.id).select("+followers"));
+  return sendSuccess(res, {
+    isFollowing: false,
+    followerCount: current.followers.length,
+  });
 }
 
 async function updateClassification(req, res) {
@@ -1037,6 +1126,9 @@ module.exports = {
   listComments,
   addComment,
   listActivity,
+  getFollowState,
+  followTicket,
+  unfollowTicket,
   updateClassification,
   declareMajorIncident,
   escalateIncident,

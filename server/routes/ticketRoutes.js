@@ -34,6 +34,9 @@ router.get("/summary", asyncHandler(ticketController.ticketSummary));
 router.get("/:id/comments", idRule, validate, asyncHandler(ticketController.listComments));
 router.post("/:id/comments", commentRules, validate, asyncHandler(ticketController.addComment));
 router.get("/:id/activity", idRule, validate, asyncHandler(ticketController.listActivity));
+router.get("/:id/follow", idRule, validate, asyncHandler(ticketController.getFollowState));
+router.post("/:id/follow", idRule, validate, asyncHandler(ticketController.followTicket));
+router.delete("/:id/follow", idRule, validate, asyncHandler(ticketController.unfollowTicket));
 router.post("/:id/reopen", reopenRules, validate, asyncHandler(ticketController.reopenIncident));
 router.patch(
   "/:id/status",

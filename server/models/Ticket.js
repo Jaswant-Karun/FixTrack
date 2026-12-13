@@ -41,6 +41,7 @@ const ticketSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     team: { type: mongoose.Schema.Types.ObjectId, ref: "Team", default: null, index: true },
+    followers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], default: [], select: false },
     resolutionDetails: { type: String, trim: true, maxlength: 3000, default: "" },
     resolvedAt: { type: Date, default: null },
     firstResponseAt: { type: Date, default: null },
