@@ -19,6 +19,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage").then((module) => ({
 const UserManagementPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.UserManagementPage })));
 const AnalyticsPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.AnalyticsPage })));
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
+const ReportingPage = lazy(() => import("./pages/ReportingPage"));
 const IncidentsPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.IncidentsPage })));
 const CreateIncidentPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.CreateIncidentPage })));
 const CatalogPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogPage })));
@@ -128,6 +129,7 @@ function AppRoutes() {
             <Route path="/admin/users" element={<UserManagementPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />
             <Route path="/admin/feedback" element={<FeedbackPage />} />
+            <Route path="/admin/reports" element={<ReportingPage />} />
             <Route path="/admin/profile" element={<ProfilePage />} />
           </Route>
         </Route>

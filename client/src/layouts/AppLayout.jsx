@@ -127,6 +127,7 @@ export default function AppLayout() {
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
         { to: "/admin/feedback", label: "Customer feedback", icon: Star },
+        { to: "/admin/reports", label: "Advanced reports", icon: BarChart3 },
         { to: "/admin/profile", label: "My profile", icon: Settings },
       ]
     : isAgent

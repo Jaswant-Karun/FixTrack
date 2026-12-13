@@ -22,6 +22,7 @@ FixTrack provides a role-based web workspace built on MongoDB, Express, React, a
 - **Problem Management**: Staff-owned investigations for recurring incidents, confirmed incident links, evidence notes, verified root cause, workaround and permanent resolution tracking, closure details, and audit history. Category/keyword matches are suggestions only and never infer root cause.
 - **Change Management**: Staff-submitted Standard, Normal, and Emergency changes with risk/impact review, administrator approval, scheduling, controlled implementation outcomes, incident/problem links, and immutable history. Emergency changes require an independent administrator post-implementation review before final outcome.
 - **Customer Feedback**: Ticket creators can submit one five-star resolution rating and optional comment after resolution. Administrators can review paginated responses, actual rating trends/distributions, and agent satisfaction without fabricated scores.
+- **Advanced Reporting**: Administrator-only date- and dimension-filtered reports cover ticket volume/resolution, recorded SLA outcomes, priority/category, live team/agent workload, submitted satisfaction, incident trends, and asset inventory. Each report can be streamed as CSV with spreadsheet-formula neutralization.
 - **Notification Center**: Persistent, recipient-scoped ticket, comment/mention, SLA, approval, and major-incident notifications with read/unread controls, filters, pagination, and in-app navigation.
 - **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
 - **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
@@ -168,6 +169,8 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `GET` | `/api/admin/dashboard` | Admin | Summary counts, `totalUsers`, `criticalAlerts`, distributions, workload, recent activity |
 | `GET` | `/api/admin/analytics` | Admin | MongoDB-aggregated KPIs (`avgResolutionHours`), trends, distributions, workload (`createdFrom`, `createdTo`) |
 | `GET` | `/api/admin/feedback` | Admin | Paginated feedback, date/agent filters, actual rating trends/distribution, and agent satisfaction aggregates |
+| `GET` | `/api/admin/reports` | Admin | MongoDB-backed reporting summary and filtered ticket, resolution, SLA, workload, satisfaction, incident, and asset aggregates |
+| `GET` | `/api/admin/reports/export?report=:type` | Admin | Stream a filtered report CSV; exports use allowlisted report types and neutralize formula-leading cell values |
 | `GET` | `/api/admin/users` | Admin | Search, filter, and paginate users with `ticketCount` |
 | `PATCH` | `/api/admin/users/:id/role` | Admin | Grant or revoke `ADMIN` role (with self/last-admin safeguards) |
 | `GET` | `/api/health` | Public | API and MongoDB connection status |
