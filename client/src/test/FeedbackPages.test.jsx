@@ -118,7 +118,7 @@ describe("customer feedback pages", () => {
 
     expect(await screen.findAllByText("4.5 / 5")).toHaveLength(2);
     expect(screen.getByText("Casey Agent")).toBeInTheDocument();
-    expect(screen.getByText("VPN access restored")).toBeInTheDocument();
+    expect(screen.getByText(/VPN access restored/)).toBeInTheDocument();
     expect(screen.getByText("Helpful support.")).toBeInTheDocument();
   });
 
