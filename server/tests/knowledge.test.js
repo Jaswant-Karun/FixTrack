@@ -9,6 +9,7 @@ const connectDatabase = require("../config/db");
 const User = require("../models/User");
 const KnowledgeArticle = require("../models/KnowledgeArticle");
 const ArticleFeedback = require("../models/ArticleFeedback");
+const { Ticket } = require("../models/Ticket");
 
 let mongo;
 let admin;
@@ -73,6 +74,55 @@ afterAll(async () => {
 });
 
 describe("knowledge base", () => {
+  it("links published knowledge articles to accessible tickets with staff-only changes", async () => {
+    const article = await createArticle({ slug: "network-recovery-guide" });
+    const draft = await createArticle({ slug: "draft-network-recovery", status: "Draft" });
+    const ticket = await Ticket.create({
+      title: "Office Wi-Fi keeps disconnecting",
+      description: "The laptop repeatedly disconnects from the office wireless network.",
+      category: "Network",
+      createdBy: member._id,
+    });
+
+    const deniedLink = await request(app)
+      .post(`/api/tickets/${ticket._id}/knowledge-articles`)
+      .set("Cookie", memberCookie)
+      .send({ articleId: article._id });
+    expect(deniedLink.status).toBe(403);
+
+    const linked = await request(app)
+      .post(`/api/tickets/${ticket._id}/knowledge-articles`)
+      .set("Cookie", adminCookie)
+      .send({ articleId: article._id });
+    expect(linked.status, JSON.stringify(linked.body)).toBe(201);
+    expect(linked.body.data.ticket.knowledgeArticles.map((item) => item._id)).toContain(article._id.toString());
+
+    const memberTicket = await request(app)
+      .get(`/api/tickets/${ticket._id}`)
+      .set("Cookie", memberCookie);
+    expect(memberTicket.status).toBe(200);
+    expect(memberTicket.body.data.ticket.knowledgeArticles.map((item) => item.slug)).toContain(article.slug);
+
+    const duplicateLink = await request(app)
+      .post(`/api/tickets/${ticket._id}/knowledge-articles`)
+      .set("Cookie", adminCookie)
+      .send({ articleId: article._id });
+    expect(duplicateLink.status).toBe(409);
+
+    const draftLink = await request(app)
+      .post(`/api/tickets/${ticket._id}/knowledge-articles`)
+      .set("Cookie", adminCookie)
+      .send({ articleId: draft._id });
+    expect(draftLink.status).toBe(422);
+
+    const unlinked = await request(app)
+      .delete(`/api/tickets/${ticket._id}/knowledge-articles/${article._id}`)
+      .set("Cookie", adminCookie);
+    expect(unlinked.status).toBe(200);
+    const stored = await Ticket.findById(ticket._id);
+    expect(stored.knowledgeArticles).toHaveLength(0);
+  });
+
   it("serves only published articles publicly and searches real article content safely", async () => {
     const published = await createArticle({ title: "VPN access setup guide", slug: "vpn-access-setup" });
     await createArticle({ title: "Draft VPN troubleshooting", slug: "draft-vpn-troubleshooting", status: "Draft" });

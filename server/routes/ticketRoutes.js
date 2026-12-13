@@ -153,6 +153,22 @@ router.delete(
   validate,
   asyncHandler(ticketController.unlinkRelatedIncident),
 );
+router.post(
+  "/:id/knowledge-articles",
+  requireRole("AGENT", "ADMIN"),
+  idRule,
+  body("articleId").isMongoId().withMessage("Knowledge article ID is invalid"),
+  validate,
+  asyncHandler(ticketController.linkKnowledgeArticle),
+);
+router.delete(
+  "/:id/knowledge-articles/:articleId",
+  requireRole("AGENT", "ADMIN"),
+  idRule,
+  param("articleId").isMongoId().withMessage("Knowledge article ID is invalid"),
+  validate,
+  asyncHandler(ticketController.unlinkKnowledgeArticle),
+);
 router
   .route("/:id")
   .get(idRule, validate, asyncHandler(ticketController.getTicket))

@@ -4,6 +4,7 @@ const User = require("../models/User");
 const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
+const KnowledgeArticle = require("../models/KnowledgeArticle");
 const { notifyUsers, notifyTicketParticipants } = require("../services/notificationService");
 const { sendSuccess, recordActivity } = require("../utils/responses");
 const {
@@ -42,6 +43,7 @@ function ticketAuditSnapshot(ticket) {
     assignedTo: referenceId(ticket.assignedTo),
     team: referenceId(ticket.team),
     asset: referenceId(ticket.asset),
+    knowledgeArticles: (ticket.knowledgeArticles || []).map(referenceId),
     resolutionDetails: ticket.resolutionDetails || "",
     isMajorIncident: Boolean(ticket.isMajorIncident),
     escalationLevel: ticket.escalationLevel || 0,
@@ -59,6 +61,11 @@ async function loadAccessibleTicket(id, user) {
     .populate("majorIncidentDeclaredBy", "name email")
     .populate("approvedBy", "name email")
     .populate("catalogItem", "title category approvalRequired estimatedFulfillment formFields")
+    .populate({
+      path: "knowledgeArticles",
+      match: { status: "Published" },
+      select: "title slug summary category",
+    })
     .populate("asset", "assetTag name assetType category status")
     .populate("relatedIncidents", "ticketNumber title status severity priority");
   if (!ticket) throw httpError("Ticket not found", 404);
@@ -1392,6 +1399,69 @@ async function unlinkRelatedIncident(req, res) {
   return sendSuccess(res, { ticket: populated });
 }
 
+async function linkKnowledgeArticle(req, res) {
+  await loadAccessibleTicket(req.params.id, req.user);
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  const article = await KnowledgeArticle.findOne({
+    _id: req.body.articleId,
+    status: "Published",
+  }).select("_id title");
+  if (!article) throw httpError("Choose a published knowledge article", 422);
+  if (ticket.knowledgeArticles.some((articleId) => articleId.toString() === article._id.toString())) {
+    throw httpError("This knowledge article is already linked to the ticket", 409);
+  }
+
+  const before = ticketAuditSnapshot(ticket);
+  ticket.knowledgeArticles.push(article._id);
+  await ticket.save();
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.knowledge_article_linked",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before,
+    after: ticketAuditSnapshot(ticket),
+  });
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: "knowledge_article_linked",
+    newValue: article.title,
+  });
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated }, 201);
+}
+
+async function unlinkKnowledgeArticle(req, res) {
+  await loadAccessibleTicket(req.params.id, req.user);
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  const articleId = req.params.articleId;
+  const index = ticket.knowledgeArticles.findIndex((id) => id.toString() === articleId);
+  if (index < 0) throw httpError("Knowledge article is not linked to this ticket", 404);
+
+  const before = ticketAuditSnapshot(ticket);
+  ticket.knowledgeArticles.splice(index, 1);
+  await ticket.save();
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.knowledge_article_unlinked",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before,
+    after: ticketAuditSnapshot(ticket),
+  });
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: "knowledge_article_unlinked",
+    newValue: articleId,
+  });
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
 module.exports = {
   loadAccessibleTicket,
   createTicket,
@@ -1417,4 +1487,6 @@ module.exports = {
   resumeTicketSla,
   linkRelatedIncident,
   unlinkRelatedIncident,
+  linkKnowledgeArticle,
+  unlinkKnowledgeArticle,
 };

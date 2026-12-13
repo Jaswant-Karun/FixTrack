@@ -167,8 +167,7 @@ async function submitServiceRequest(req, res) {
   });
   await processTicketCreatedEvent(ticket, `ticket-created:${serviceActivity._id}`);
   if (item.approvalRequired) {
-    await applyTicketSlaSync(ticket);
-  await recordActivity({
+    await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "approval_requested",
@@ -259,7 +258,6 @@ async function decideServiceApproval(req, res) {
     recordFirstResponse: true,
     resume: decision === "Approved",
   });
-  await applyTicketSlaSync(ticket);
   await recordAudit({
     actor: req.user,
     action: `ticket.request_${decision.toLowerCase()}`,

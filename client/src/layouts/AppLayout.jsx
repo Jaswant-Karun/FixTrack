@@ -45,6 +45,7 @@ export default function AppLayout() {
   const [notificationError, setNotificationError] = useState("");
   const isAdmin = user?.role === "ADMIN";
   const isAgent = user?.role === "AGENT";
+  const homePath = isAdmin ? "/admin" : isAgent ? "/agent" : "/app";
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;
@@ -168,7 +169,7 @@ export default function AppLayout() {
   const sidebar = (
     <div className="flex h-full flex-col bg-navy-950 text-white">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-        <NavLink to={isAdmin ? "/admin" : "/app"} className="text-xl font-bold tracking-tight">
+        <NavLink to={homePath} className="text-xl font-bold tracking-tight">
           Fix<span className="text-blue-300">Track</span>
         </NavLink>
         <button className="rounded-md p-2 text-slate-300 md:hidden" onClick={() => setMenuOpen(false)} aria-label="Close navigation">
@@ -229,7 +230,7 @@ export default function AppLayout() {
             <button className="min-h-10 min-w-10 rounded-lg p-2 text-slate-600 hover:bg-slate-100" onClick={() => setMenuOpen(true)} aria-label="Open navigation">
               <Menu className="h-5 w-5" />
             </button>
-            <NavLink to={isAdmin ? "/admin" : "/app"} className="text-lg font-bold tracking-tight text-navy-950">
+            <NavLink to={homePath} className="text-lg font-bold tracking-tight text-navy-950">
               Fix<span className="text-brand-600">Track</span>
             </NavLink>
           </div>

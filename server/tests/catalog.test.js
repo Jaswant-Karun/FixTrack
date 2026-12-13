@@ -9,6 +9,7 @@ const connectDatabase = require("../config/db");
 const User = require("../models/User");
 const Activity = require("../models/Activity");
 const Notification = require("../models/Notification");
+const { Ticket } = require("../models/Ticket");
 const { resetSeedFlag } = require("../services/catalogService");
 
 let mongo;
@@ -96,6 +97,9 @@ describe("service request catalog & approval workflows", () => {
     const reqId = submitted.body.data.ticket._id;
     expect(submitted.body.data.ticket.type).toBe("Service Request");
     expect(submitted.body.data.ticket.approvalStatus).toBe("Pending Approval");
+    const pendingTicket = await Ticket.findById(reqId);
+    expect(pendingTicket.sla.policyName).toBeTruthy();
+    expect(pendingTicket.sla.isPaused).toBe(true);
 
     const adminNotifications = await request(app).get("/api/notifications").set("Cookie", adminCookie);
     expect(adminNotifications.body.data.unreadCount).toBe(1);
@@ -113,6 +117,9 @@ describe("service request catalog & approval workflows", () => {
     expect(approved.status).toBe(200);
     expect(approved.body.data.ticket.approvalStatus).toBe("Approved");
     expect(approved.body.data.ticket.status).toBe("In Progress");
+    const approvedTicket = await Ticket.findById(reqId);
+    expect(approvedTicket.sla.policyName).toBeTruthy();
+    expect(approvedTicket.sla.isPaused).toBe(false);
 
     const memberNotif = await request(app).get("/api/notifications").set("Cookie", memberCookie);
     expect(memberNotif.body.data.unreadCount).toBe(2);
@@ -166,6 +173,9 @@ describe("service request catalog & approval workflows", () => {
         customFields: { mailboxAddress: "ops@company.com", members: "a@company.com" },
       });
     expect(standardReq.body.data.ticket.approvalStatus).toBe("Not Required");
+      const standardTicket = await Ticket.findById(standardReq.body.data.ticket._id);
+      expect(standardTicket.sla.policyName).toBeTruthy();
+      expect(standardTicket.sla.resolutionDueAt).toBeInstanceOf(Date);
 
     const cancelled = await request(app)
       .delete(`/api/tickets/${standardReq.body.data.ticket._id}`)
