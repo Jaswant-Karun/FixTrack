@@ -1,12 +1,38 @@
-import { Button, Field } from "./ui";
+import { useState } from "react";
+import { Button, Field, PriorityBadge, SeverityBadge } from "./ui";
 
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const priorities = ["Low", "Medium", "High", "Critical"];
+const assessmentLevels = ["Low", "Medium", "High", "Critical"];
 
-export default function TicketForm({ initial = {}, admin = false, allowPriority = false, onSubmit, submitting = false, submitLabel = "Save changes" }) {
+const IMPACT_URGENCY_MATRIX = {
+  Critical: { Critical: "Critical", High: "Critical", Medium: "High", Low: "High" },
+  High: { Critical: "Critical", High: "Critical", Medium: "High", Low: "Medium" },
+  Medium: { Critical: "High", High: "High", Medium: "Medium", Low: "Low" },
+  Low: { Critical: "Medium", High: "Medium", Medium: "Low", Low: "Low" },
+};
+const PRIORITY_TO_SEVERITY = { Critical: "SEV-1", High: "SEV-2", Medium: "SEV-3", Low: "SEV-4" };
+
+export default function TicketForm({
+  initial = {},
+  admin = false,
+  allowPriority = false,
+  allowAssessment = false,
+  onSubmit,
+  submitting = false,
+  submitLabel = "Save changes",
+}) {
+  const [impact, setImpact] = useState(initial.impact || "Medium");
+  const [urgency, setUrgency] = useState(initial.urgency || "Medium");
+  const derivedPriority = IMPACT_URGENCY_MATRIX[impact]?.[urgency] || "Medium";
+  const derivedSeverity = PRIORITY_TO_SEVERITY[derivedPriority] || "SEV-3";
+
   const submit = (event) => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
+    if (allowAssessment) {
+      form.priority = derivedPriority;
+    }
     onSubmit(form);
   };
 
@@ -27,15 +53,34 @@ export default function TicketForm({ initial = {}, admin = false, allowPriority 
         <Field as="select" label="Category" name="category" defaultValue={initial.category || "Hardware"} required>
           {categories.map((category) => <option key={category} value={category}>{category}</option>)}
         </Field>
-        {(admin || allowPriority) && (
+        {!allowAssessment && (admin || allowPriority) && (
           <Field as="select" label={admin ? "Priority" : "Requested priority"} name="priority" defaultValue={initial.priority || "Medium"}>
             {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
           </Field>
+        )}
+        {allowAssessment && (
+          <>
+            <Field as="select" label="Impact" name="impact" value={impact} onChange={(event) => setImpact(event.target.value)}>
+              {assessmentLevels.map((level) => <option key={level} value={level}>{level}</option>)}
+            </Field>
+            <Field as="select" label="Urgency" name="urgency" value={urgency} onChange={(event) => setUrgency(event.target.value)}>
+              {assessmentLevels.map((level) => <option key={level} value={level}>{level}</option>)}
+            </Field>
+          </>
         )}
         {admin && (
           <Field as="textarea" label="Resolution details" name="resolutionDetails" defaultValue={initial.resolutionDetails || ""} maxLength={3000} placeholder="Resolution summary (optional)" />
         )}
       </div>
+      {allowAssessment && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          <span>Calculated classification from Impact × Urgency assessment</span>
+          <div className="flex items-center gap-2">
+            <SeverityBadge severity={derivedSeverity} />
+            <PriorityBadge priority={derivedPriority} />
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
         <Button type="submit" loading={submitting} disabled={submitting}>{submitting ? "Saving..." : submitLabel}</Button>
       </div>

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
-import { Card, EmptyState, formatDate, PriorityBadge, StatusBadge } from "./ui";
+import { Card, EmptyState, formatDate, MajorIncidentBadge, PriorityBadge, SeverityBadge, StatusBadge } from "./ui";
 
 export default function TicketTable({
   tickets,
@@ -31,6 +31,8 @@ export default function TicketTable({
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
+                  {ticket.isMajorIncident && <MajorIncidentBadge />}
+                  {ticket.severity && <SeverityBadge severity={ticket.severity} />}
                   <StatusBadge status={ticket.status} />
                   <PriorityBadge priority={ticket.priority} />
                 </div>
@@ -63,11 +65,19 @@ export default function TicketTable({
                     <Link to={detailsPath} className="hover:text-brand-700">{ticket.ticketNumber}</Link>
                   </td>
                   <td className="max-w-[20rem] px-5 py-4">
-                    <Link to={detailsPath} className="block truncate font-semibold text-navy-950 hover:text-brand-700">{ticket.title}</Link>
+                    <div className="flex items-center gap-2">
+                      <Link to={detailsPath} className="truncate font-semibold text-navy-950 hover:text-brand-700">{ticket.title}</Link>
+                      {ticket.isMajorIncident && <MajorIncidentBadge />}
+                    </div>
                   </td>
                   {admin && <td className="px-5 py-4 text-slate-600">{ticket.createdBy?.name || "—"}</td>}
                   <td className="px-5 py-4 text-slate-600">{ticket.category}</td>
-                  <td className="px-5 py-4"><PriorityBadge priority={ticket.priority} /></td>
+                  <td className="px-5 py-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {ticket.severity && <SeverityBadge severity={ticket.severity} />}
+                      <PriorityBadge priority={ticket.priority} />
+                    </div>
+                  </td>
                   <td className="px-5 py-4"><StatusBadge status={ticket.status} /></td>
                   <td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDate(ticket.createdAt || ticket.updatedAt)}</td>
                   <td className="px-5 py-4 text-right">

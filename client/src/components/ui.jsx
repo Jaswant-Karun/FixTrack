@@ -88,6 +88,29 @@ export function PriorityBadge({ priority }) {
   );
 }
 
+export function SeverityBadge({ severity }) {
+  const styles = {
+    "SEV-1": "bg-red-600 text-white ring-red-700/20",
+    "SEV-2": "bg-orange-50 text-orange-700 ring-orange-600/25",
+    "SEV-3": "bg-blue-50 text-blue-700 ring-blue-600/20",
+    "SEV-4": "bg-slate-100 text-slate-700 ring-slate-500/20",
+  };
+  if (!severity) return null;
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-bold ring-1 ring-inset ${styles[severity] || styles["SEV-3"]}`}>
+      {severity}
+    </span>
+  );
+}
+
+export function MajorIncidentBadge() {
+  return (
+    <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-red-800 ring-1 ring-inset ring-red-600/25">
+      Major incident
+    </span>
+  );
+}
+
 export function LoadingState({ label = "Loading..." }) {
   return (
     <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-500" role="status">

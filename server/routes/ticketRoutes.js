@@ -1,5 +1,4 @@
 const express = require("express");
-const { body } = require("express-validator");
 const ticketController = require("../controllers/ticketController");
 const { authenticate, requireRole } = require("../middleware/auth");
 const validate = require("../middleware/validate");
@@ -9,6 +8,12 @@ const {
   createTicketRules,
   updateTicketRules,
   statusRules,
+  classificationRules,
+  majorIncidentRules,
+  escalateRules,
+  reopenRules,
+  relatedIncidentRules,
+  unlinkRelatedRules,
   assignRules,
   commentRules,
   listRules,
@@ -26,6 +31,7 @@ router.get("/summary", asyncHandler(ticketController.ticketSummary));
 router.get("/:id/comments", idRule, validate, asyncHandler(ticketController.listComments));
 router.post("/:id/comments", commentRules, validate, asyncHandler(ticketController.addComment));
 router.get("/:id/activity", idRule, validate, asyncHandler(ticketController.listActivity));
+router.post("/:id/reopen", reopenRules, validate, asyncHandler(ticketController.reopenIncident));
 router.patch(
   "/:id/status",
   requireRole("ADMIN"),
@@ -39,6 +45,41 @@ router.patch(
   assignRules,
   validate,
   asyncHandler(ticketController.assignTicket),
+);
+router.patch(
+  "/:id/classification",
+  requireRole("ADMIN"),
+  classificationRules,
+  validate,
+  asyncHandler(ticketController.updateClassification),
+);
+router.patch(
+  "/:id/major-incident",
+  requireRole("ADMIN"),
+  majorIncidentRules,
+  validate,
+  asyncHandler(ticketController.declareMajorIncident),
+);
+router.patch(
+  "/:id/escalate",
+  requireRole("ADMIN"),
+  escalateRules,
+  validate,
+  asyncHandler(ticketController.escalateIncident),
+);
+router.post(
+  "/:id/related",
+  requireRole("ADMIN"),
+  relatedIncidentRules,
+  validate,
+  asyncHandler(ticketController.linkRelatedIncident),
+);
+router.delete(
+  "/:id/related/:relatedId",
+  requireRole("ADMIN"),
+  unlinkRelatedRules,
+  validate,
+  asyncHandler(ticketController.unlinkRelatedIncident),
 );
 router
   .route("/:id")

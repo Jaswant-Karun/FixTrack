@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, Plus, TicketCheck, Users } from "lucide-react";
+import { Activity, AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, Clock3, Plus, TicketCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Cell,
@@ -8,7 +8,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { Card, DashboardSkeleton, EmptyState, ErrorState, PageHeader, formatDate } from "../components/ui";
+import { Card, DashboardSkeleton, EmptyState, ErrorState, MajorIncidentBadge, PageHeader, SeverityBadge, formatDate } from "../components/ui";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
@@ -62,6 +62,7 @@ export function UserDashboard() {
 
   const { summary, tickets } = data;
   const recentActivity = summary.recentActivity || [];
+  const majorIncidents = summary.majorIncidents || [];
   return (
     <>
       <PageHeader
@@ -71,6 +72,35 @@ export function UserDashboard() {
         action={<Link to="/app/tickets/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" /> New request</Link>}
       />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
+      {majorIncidents.length > 0 && (
+        <Card className="mb-6 border-red-200 bg-red-50/70 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-red-900">
+              <AlertOctagon className="h-5 w-5 text-red-600" />
+              <h2 className="font-semibold">Active major incidents affecting your requests</h2>
+            </div>
+            <Link to="/app/incidents" className="text-xs font-semibold text-red-800 hover:underline">Open incident console</Link>
+          </div>
+          <div className="mt-3 space-y-2">
+            {majorIncidents.map((incident) => (
+              <Link
+                key={incident._id}
+                to={`/app/tickets/${incident._id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-white px-4 py-3 transition hover:border-red-300"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-navy-950">{incident.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{incident.ticketNumber} · {incident.status}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <SeverityBadge severity={incident.severity} />
+                  <MajorIncidentBadge />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <MetricCard label="Total requests" value={summary.total} icon={TicketCheck} tone="blue" />
         <MetricCard label="Open" value={summary.open} icon={Clock3} tone="amber" />
@@ -147,11 +177,46 @@ export function AdminDashboard() {
     ["Registered users", data.summary.totalUsers ?? 0, Users, "blue"],
   ];
   const criticalAlerts = data.criticalAlerts || [];
+  const majorIncidents = data.majorIncidents || [];
 
   return (
     <>
-      <PageHeader eyebrow="Administration" title="Operations overview" description="Live ticket metrics and recent service activity." />
+      <PageHeader eyebrow="Administration" title="Operations overview" description="Live ticket metrics, major incident command, and recent service activity." />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
+      {majorIncidents.length > 0 && (
+        <Card className="mb-6 border-red-200 bg-red-50/75 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-red-900">
+              <AlertOctagon className="h-5 w-5 text-red-600" />
+              <h2 className="font-semibold">Active major incidents ({majorIncidents.length})</h2>
+            </div>
+            <Link to="/admin/incidents" className="text-xs font-semibold text-red-800 hover:underline">Manage incident console</Link>
+          </div>
+          <div className="mt-3 divide-y divide-red-100 rounded-xl border border-red-200 bg-white">
+            {majorIncidents.map((incident) => (
+              <Link
+                key={incident._id}
+                to={`/admin/tickets/${incident._id}`}
+                className="flex flex-col justify-between gap-2 px-4 py-3 transition hover:bg-red-50/40 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-navy-950">{incident.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {incident.ticketNumber} · {incident.category} · Declared by {incident.majorIncidentDeclaredBy?.name || "Admin"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SeverityBadge severity={incident.severity} />
+                  <MajorIncidentBadge />
+                  <span className="text-xs font-medium text-slate-600">
+                    {incident.assignedTo?.name ? `Owner: ${incident.assignedTo.name}` : "Unassigned"}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         {metrics.map(([label, value, icon, tone]) => <MetricCard key={label} label={label} value={value} icon={icon} tone={tone} />)}
       </div>

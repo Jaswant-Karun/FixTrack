@@ -10,6 +10,10 @@ async function dashboard(_req, res) {
     byStatus,
     criticalTickets,
     criticalAlerts,
+    majorIncidents,
+    majorIncidentCount,
+    sev1Active,
+    escalatedActive,
     byCategory,
     byAssignee,
     unassigned,
@@ -24,6 +28,15 @@ async function dashboard(_req, res) {
       .limit(5)
       .populate("createdBy", "name email")
       .populate("assignedTo", "name"),
+    Ticket.find({ isMajorIncident: true, status: { $in: ["Open", "In Progress"] } })
+      .sort({ majorIncidentDeclaredAt: -1, createdAt: -1 })
+      .limit(5)
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name")
+      .populate("majorIncidentDeclaredBy", "name"),
+    Ticket.countDocuments({ isMajorIncident: true, status: { $in: ["Open", "In Progress"] } }),
+    Ticket.countDocuments({ severity: "SEV-1", status: { $in: ["Open", "In Progress"] } }),
+    Ticket.countDocuments({ escalationLevel: { $gte: 1 }, status: { $in: ["Open", "In Progress"] } }),
     Ticket.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     Ticket.aggregate([
       { $match: { assignedTo: { $ne: null }, status: { $in: ["Open", "In Progress"] } } },
@@ -50,9 +63,13 @@ async function dashboard(_req, res) {
       inProgress: statusCounts["In Progress"] || 0,
       resolved: statusCounts.Resolved || 0,
       critical: criticalTickets,
+      majorIncidents: majorIncidentCount,
+      sev1Active,
+      escalatedActive,
       totalUsers,
     },
     criticalAlerts,
+    majorIncidents,
     statusDistribution: byStatus.map(({ _id, count }) => ({ name: _id, value: count })),
     categoryDistribution: byCategory.map(({ _id, count }) => ({ name: _id, value: count })),
     workload: byAssignee,

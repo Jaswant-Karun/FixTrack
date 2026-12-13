@@ -18,6 +18,8 @@ const TicketDetailPage = lazy(() => import("./pages/TicketPages").then((module) 
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage })));
 const UserManagementPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.UserManagementPage })));
 const AnalyticsPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.AnalyticsPage })));
+const IncidentsPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.IncidentsPage })));
+const CreateIncidentPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.CreateIncidentPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -36,6 +38,8 @@ function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route element={<RequireRole roles={["USER"]} />}>
             <Route path="/app" element={<UserDashboard />} />
+            <Route path="/app/incidents" element={<IncidentsPage />} />
+            <Route path="/app/incidents/new" element={<CreateIncidentPage />} />
             <Route path="/app/tickets" element={<TicketListPage />} />
             <Route path="/app/tickets/new" element={<CreateTicketPage />} />
             <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
@@ -43,6 +47,7 @@ function AppRoutes() {
           </Route>
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/admin/incidents" element={<IncidentsPage admin />} />
             <Route path="/admin/tickets" element={<TicketListPage admin />} />
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
             <Route path="/admin/users" element={<UserManagementPage />} />

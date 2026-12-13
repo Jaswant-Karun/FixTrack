@@ -3,6 +3,11 @@ const User = require("../models/User");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
 const { sendSuccess, recordActivity } = require("../utils/responses");
+const {
+  derivePriorityFromAssessment,
+  severityFromPriority,
+  priorityFromSeverity,
+} = require("../services/incidentService");
 
 const userId = (user) => user._id.toString();
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
@@ -10,7 +15,9 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 async function loadAccessibleTicket(id, user) {
   const ticket = await Ticket.findById(id)
     .populate("createdBy", "name email role")
-    .populate("assignedTo", "name email role");
+    .populate("assignedTo", "name email role")
+    .populate("majorIncidentDeclaredBy", "name email")
+    .populate("relatedIncidents", "ticketNumber title status severity priority");
   if (!ticket) throw httpError("Ticket not found", 404);
   const isAllowed =
     user.role === "ADMIN" ||
@@ -25,18 +32,30 @@ function escapeRegex(value) {
 }
 
 async function createTicket(req, res) {
+  const impact = req.body.impact || "Medium";
+  const urgency = req.body.urgency || "Medium";
+  const derivedPriority = req.body.priority || derivePriorityFromAssessment(impact, urgency);
+  const severity =
+    req.user.role === "ADMIN" && req.body.severity
+      ? req.body.severity
+      : severityFromPriority(derivedPriority);
+
   const ticket = await Ticket.create({
+    type: req.body.type || "Incident",
     title: req.body.title,
     description: req.body.description,
     category: req.body.category,
-    priority: req.body.priority || "Medium",
+    priority: derivedPriority,
+    severity,
+    impact,
+    urgency,
     createdBy: req.user._id,
   });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: "created",
-    newValue: ticket.ticketNumber,
+    newValue: `${ticket.ticketNumber} (${ticket.severity})`,
   });
   await ticket.populate("createdBy", "name email role");
   return sendSuccess(res, { ticket }, 201);
@@ -49,8 +68,14 @@ async function listTickets(req, res) {
   if (req.user.role !== "ADMIN") {
     filter.$or = [{ createdBy: req.user._id }, { assignedTo: req.user._id }];
   }
-  for (const field of ["status", "category", "priority"]) {
+  for (const field of ["type", "status", "category", "priority", "severity"]) {
     if (req.query[field]) filter[field] = req.query[field];
+  }
+  if (req.query.isMajorIncident === "true" || req.query.isMajorIncident === "false") {
+    filter.isMajorIncident = req.query.isMajorIncident === "true";
+  }
+  if (req.query.escalationLevel !== undefined && req.query.escalationLevel !== "") {
+    filter.escalationLevel = Number(req.query.escalationLevel);
   }
   if (req.query.assignedTo && req.user.role === "ADMIN") {
     filter.assignedTo = req.query.assignedTo === "unassigned" ? null : req.query.assignedTo;
@@ -79,27 +104,39 @@ async function listTickets(req, res) {
     }
   }
 
-  const sortableFields = ["createdAt", "updatedAt", "ticketNumber", "title", "priority", "status"];
+  const sortableFields = ["createdAt", "updatedAt", "ticketNumber", "title", "priority", "severity", "status"];
   const sortBy = sortableFields.includes(req.query.sortBy) ? req.query.sortBy : "createdAt";
   const sortDirection = req.query.order === "asc" ? 1 : -1;
   const skip = (page - 1) * limit;
 
-  const ticketsPromise = sortBy === "priority"
+  const ticketsPromise = sortBy === "priority" || sortBy === "severity"
     ? Ticket.aggregate([
         { $match: filter },
         {
           $addFields: {
-            priorityRank: {
-              $switch: {
-                branches: [
-                  { case: { $eq: ["$priority", "Critical"] }, then: 4 },
-                  { case: { $eq: ["$priority", "High"] }, then: 3 },
-                  { case: { $eq: ["$priority", "Medium"] }, then: 2 },
-                  { case: { $eq: ["$priority", "Low"] }, then: 1 },
-                ],
-                default: 0,
-              },
-            },
+            priorityRank: sortBy === "severity"
+              ? {
+                  $switch: {
+                    branches: [
+                      { case: { $eq: ["$severity", "SEV-1"] }, then: 4 },
+                      { case: { $eq: ["$severity", "SEV-2"] }, then: 3 },
+                      { case: { $eq: ["$severity", "SEV-3"] }, then: 2 },
+                      { case: { $eq: ["$severity", "SEV-4"] }, then: 1 },
+                    ],
+                    default: 0,
+                  },
+                }
+              : {
+                  $switch: {
+                    branches: [
+                      { case: { $eq: ["$priority", "Critical"] }, then: 4 },
+                      { case: { $eq: ["$priority", "High"] }, then: 3 },
+                      { case: { $eq: ["$priority", "Medium"] }, then: 2 },
+                      { case: { $eq: ["$priority", "Low"] }, then: 1 },
+                    ],
+                    default: 0,
+                  },
+                },
           },
         },
         { $sort: { priorityRank: sortDirection, createdAt: -1 } },
@@ -138,13 +175,24 @@ async function ticketSummary(req, res) {
   const filter = req.user.role === "ADMIN"
     ? {}
     : { $or: [{ createdBy: req.user._id }, { assignedTo: req.user._id }] };
-  const [total, grouped, accessibleTicketIds] = await Promise.all([
+  const [total, grouped, accessibleTicketIds, majorIncidents, sev1Count, escalatedCount] = await Promise.all([
     Ticket.countDocuments(filter),
     Ticket.aggregate([
       { $match: filter },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
     Ticket.find(filter).distinct("_id"),
+    Ticket.find({
+      ...filter,
+      isMajorIncident: true,
+      status: { $in: ["Open", "In Progress"] },
+    })
+      .sort({ majorIncidentDeclaredAt: -1, createdAt: -1 })
+      .limit(5)
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name email"),
+    Ticket.countDocuments({ ...filter, severity: "SEV-1", status: { $in: ["Open", "In Progress"] } }),
+    Ticket.countDocuments({ ...filter, escalationLevel: { $gte: 1 }, status: { $in: ["Open", "In Progress"] } }),
   ]);
   const recentActivity = accessibleTicketIds.length
     ? await Activity.find({ ticket: { $in: accessibleTicketIds } })
@@ -160,6 +208,9 @@ async function ticketSummary(req, res) {
     inProgress: byStatus["In Progress"] || 0,
     resolved: byStatus.Resolved || 0,
     cancelled: byStatus.Cancelled || 0,
+    sev1Active: sev1Count,
+    escalatedActive: escalatedCount,
+    majorIncidents,
     recentActivity,
   });
 }
@@ -176,13 +227,17 @@ async function updateTicket(req, res) {
   if (!isAdmin && ticket.createdBy.toString() !== userId(req.user)) {
     throw httpError("Ticket not found", 404);
   }
+  if (!isAdmin && (req.body.severity !== undefined || req.body.isMajorIncident !== undefined || req.body.escalationLevel !== undefined)) {
+    throw httpError("Only administrators can modify incident severity or escalation fields", 403);
+  }
   if (!isAdmin && ticket.status !== "Open") {
     throw httpError("Only open tickets can be edited", 409);
   }
 
   const fields = ["title", "description", "category"];
-  if (isAdmin) fields.push("priority", "resolutionDetails");
+  if (isAdmin) fields.push("priority", "severity", "impact", "urgency", "resolutionDetails");
   const previousPriority = ticket.priority;
+  const previousSeverity = ticket.severity;
   const previousResolution = ticket.resolutionDetails;
   const previousDetails = {
     title: ticket.title,
@@ -192,6 +247,13 @@ async function updateTicket(req, res) {
   for (const field of fields) {
     if (req.body[field] !== undefined) ticket[field] = req.body[field];
   }
+  if (isAdmin) {
+    if (req.body.severity !== undefined && req.body.priority === undefined) {
+      ticket.priority = priorityFromSeverity(req.body.severity);
+    } else if (req.body.priority !== undefined && req.body.severity === undefined) {
+      ticket.severity = severityFromPriority(req.body.priority);
+    }
+  }
   await ticket.save();
   if (ticket.priority !== previousPriority) {
     await recordActivity({
@@ -200,6 +262,15 @@ async function updateTicket(req, res) {
       action: "priority_changed",
       previousValue: previousPriority,
       newValue: ticket.priority,
+    });
+  }
+  if (ticket.severity !== previousSeverity) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "severity_changed",
+      previousValue: previousSeverity,
+      newValue: ticket.severity,
     });
   }
   if (ticket.resolutionDetails !== previousResolution) {
@@ -348,6 +419,251 @@ async function listActivity(req, res) {
   return sendSuccess(res, { activity });
 }
 
+async function updateClassification(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+
+  const previousSeverity = ticket.severity;
+  const previousPriority = ticket.priority;
+
+  if (req.body.impact !== undefined) ticket.impact = req.body.impact;
+  if (req.body.urgency !== undefined) ticket.urgency = req.body.urgency;
+
+  if (req.body.severity !== undefined) {
+    ticket.severity = req.body.severity;
+    ticket.priority = req.body.priority || priorityFromSeverity(req.body.severity);
+  } else if (req.body.priority !== undefined) {
+    ticket.priority = req.body.priority;
+    ticket.severity = severityFromPriority(req.body.priority);
+  } else if (req.body.impact !== undefined || req.body.urgency !== undefined) {
+    ticket.priority = derivePriorityFromAssessment(ticket.impact, ticket.urgency);
+    ticket.severity = severityFromPriority(ticket.priority);
+  }
+
+  await ticket.save();
+  if (ticket.severity !== previousSeverity) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "severity_changed",
+      previousValue: previousSeverity,
+      newValue: ticket.severity,
+    });
+  }
+  if (ticket.priority !== previousPriority) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "priority_changed",
+      previousValue: previousPriority,
+      newValue: ticket.priority,
+    });
+  }
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
+async function declareMajorIncident(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  if (["Closed", "Cancelled"].includes(ticket.status)) {
+    throw httpError("Cannot alter major incident state on a closed or cancelled ticket", 409);
+  }
+
+  const declare = Boolean(req.body.isMajorIncident);
+  const reason = req.body.reason?.trim() || "";
+  if (ticket.isMajorIncident === declare) {
+    const populated = await loadAccessibleTicket(ticket._id, req.user);
+    return sendSuccess(res, { ticket: populated });
+  }
+
+  const previousSeverity = ticket.severity;
+  const previousPriority = ticket.priority;
+  const previousStatus = ticket.status;
+
+  ticket.isMajorIncident = declare;
+  if (declare) {
+    ticket.majorIncidentDeclaredAt = new Date();
+    ticket.majorIncidentDeclaredBy = req.user._id;
+    ticket.severity = "SEV-1";
+    ticket.priority = "Critical";
+    if (ticket.status === "Open") ticket.status = "In Progress";
+  } else {
+    ticket.majorIncidentDeclaredAt = null;
+    ticket.majorIncidentDeclaredBy = null;
+  }
+
+  await ticket.save();
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: declare ? "major_incident_declared" : "major_incident_cleared",
+    previousValue: declare ? "Standard Incident" : "Major Incident",
+    newValue: declare ? (reason || "Declared SEV-1 Major Incident") : (reason || "Major incident cleared"),
+  });
+  if (ticket.severity !== previousSeverity) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "severity_changed",
+      previousValue: previousSeverity,
+      newValue: ticket.severity,
+    });
+  }
+  if (ticket.priority !== previousPriority) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "priority_changed",
+      previousValue: previousPriority,
+      newValue: ticket.priority,
+    });
+  }
+  if (ticket.status !== previousStatus) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "status_changed",
+      previousValue: previousStatus,
+      newValue: ticket.status,
+    });
+  }
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
+async function escalateIncident(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  if (["Resolved", "Closed", "Cancelled"].includes(ticket.status)) {
+    throw httpError("Only active incidents can be escalated", 409);
+  }
+
+  const nextLevel = Number(req.body.escalationLevel);
+  const previousLevel = ticket.escalationLevel || 0;
+  const previousStatus = ticket.status;
+  ticket.escalationLevel = nextLevel;
+  ticket.escalatedAt = new Date();
+  ticket.escalationReason = req.body.reason.trim();
+  if (ticket.status === "Open") ticket.status = "In Progress";
+
+  await ticket.save();
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: "escalated",
+    previousValue: `L${previousLevel}`,
+    newValue: `L${nextLevel} · ${ticket.escalationReason}`,
+  });
+  if (ticket.status !== previousStatus) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "status_changed",
+      previousValue: previousStatus,
+      newValue: ticket.status,
+    });
+  }
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
+async function reopenIncident(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  const isAdmin = req.user.role === "ADMIN";
+  const isOwner = ticket.createdBy.toString() === userId(req.user);
+
+  if (!isAdmin && !isOwner) {
+    throw httpError("Ticket not found", 404);
+  }
+  if (!["Resolved", "Closed"].includes(ticket.status)) {
+    throw httpError("Only resolved or closed incidents can be reopened", 409);
+  }
+  if (!isAdmin && ticket.status === "Closed") {
+    throw httpError("Only administrators can reopen closed incidents", 403);
+  }
+
+  const previousStatus = ticket.status;
+  ticket.status = "Open";
+  ticket.resolvedAt = null;
+  ticket.reopenedCount = (ticket.reopenedCount || 0) + 1;
+  ticket.reopenedAt = new Date();
+  await ticket.save();
+
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: "reopened",
+    previousValue: previousStatus,
+    newValue: `Open · ${req.body.reason.trim()}`,
+  });
+
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
+async function linkRelatedIncident(req, res) {
+  const { relatedTicketId } = req.body;
+  if (req.params.id === relatedTicketId) {
+    throw httpError("An incident cannot be linked to itself", 422);
+  }
+  const [ticket, related] = await Promise.all([
+    Ticket.findById(req.params.id),
+    Ticket.findById(relatedTicketId),
+  ]);
+  if (!ticket || !related) throw httpError("Incident not found", 404);
+
+  const alreadyLinked = ticket.relatedIncidents.some((entry) => entry.toString() === relatedTicketId);
+  if (!alreadyLinked) {
+    await Promise.all([
+      Ticket.findByIdAndUpdate(ticket._id, { $addToSet: { relatedIncidents: related._id } }),
+      Ticket.findByIdAndUpdate(related._id, { $addToSet: { relatedIncidents: ticket._id } }),
+    ]);
+    await Promise.all([
+      recordActivity({
+        ticket: ticket._id,
+        performedBy: req.user._id,
+        action: "related_linked",
+        newValue: `${related.ticketNumber} (${related.severity})`,
+      }),
+      recordActivity({
+        ticket: related._id,
+        performedBy: req.user._id,
+        action: "related_linked",
+        newValue: `${ticket.ticketNumber} (${ticket.severity})`,
+      }),
+    ]);
+  }
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
+async function unlinkRelatedIncident(req, res) {
+  const { relatedId } = req.params;
+  const [ticket, related] = await Promise.all([
+    Ticket.findById(req.params.id),
+    Ticket.findById(relatedId),
+  ]);
+  if (!ticket) throw httpError("Incident not found", 404);
+
+  await Promise.all([
+    Ticket.findByIdAndUpdate(ticket._id, { $pull: { relatedIncidents: relatedId } }),
+    related ? Ticket.findByIdAndUpdate(related._id, { $pull: { relatedIncidents: ticket._id } }) : Promise.resolve(),
+  ]);
+  if (related) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "related_unlinked",
+      previousValue: related.ticketNumber,
+      newValue: "Unlinked related incident",
+    });
+  }
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  return sendSuccess(res, { ticket: populated });
+}
+
 module.exports = {
   createTicket,
   listTickets,
@@ -360,4 +676,10 @@ module.exports = {
   listComments,
   addComment,
   listActivity,
+  updateClassification,
+  declareMajorIncident,
+  escalateIncident,
+  reopenIncident,
+  linkRelatedIncident,
+  unlinkRelatedIncident,
 };

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
+  AlertOctagon,
   BarChart3,
   CircleHelp,
   ClipboardList,
@@ -36,6 +37,7 @@ export default function AppLayout() {
   const links = isAdmin
     ? [
         { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
+        { to: "/admin/incidents", label: "Incidents", icon: AlertOctagon },
         { to: "/admin/tickets", label: "All tickets", icon: ClipboardList },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
@@ -43,6 +45,7 @@ export default function AppLayout() {
       ]
     : [
         { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
+        { to: "/app/incidents", label: "Incidents", icon: AlertOctagon },
         { to: "/app/tickets", label: "My tickets", icon: ClipboardList },
         { to: "/app/tickets/new", label: "New request", icon: Plus },
         { to: "/app/profile", label: "My profile", icon: Settings },

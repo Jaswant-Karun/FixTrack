@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Clock3, MessageSquare, Pencil, Send, UserRound, X } from "lucide-react";
+import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, Clock3, Link2, MessageSquare, Pencil, RotateCcw, Send, Unlink, UserRound, X } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, PageHeader, PriorityBadge, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
+import { Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
@@ -10,15 +10,24 @@ import api, { cleanParams, getErrorMessage } from "../services/api";
 
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const priorities = ["Low", "Medium", "High", "Critical"];
+const severities = ["SEV-1", "SEV-2", "SEV-3", "SEV-4"];
+const assessmentLevels = ["Low", "Medium", "High", "Critical"];
 const statuses = ["Open", "In Progress", "Resolved", "Closed", "Cancelled"];
 
 const activityLabels = {
   created: "Ticket created",
   updated: "Ticket details updated",
   priority_changed: "Priority updated",
+  severity_changed: "Severity updated",
   status_changed: "Status changed",
   assigned: "Ticket assigned",
   resolved: "Ticket resolved",
+  reopened: "Incident reopened",
+  escalated: "Incident escalated",
+  major_incident_declared: "Major incident declared",
+  major_incident_cleared: "Major incident cleared",
+  related_linked: "Related incident linked",
+  related_unlinked: "Related incident unlinked",
   commented: "Comment added",
 };
 
@@ -245,6 +254,15 @@ export function TicketDetailPage({ admin = false }) {
   const [saving, setSaving] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmMajor, setConfirmMajor] = useState(false);
+  const [majorReason, setMajorReason] = useState("");
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [escalateLevel, setEscalateLevel] = useState("1");
+  const [escalateReason, setEscalateReason] = useState("");
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkCandidates, setLinkCandidates] = useState([]);
+  const [selectedRelatedId, setSelectedRelatedId] = useState("");
   const [resolutionDetails, setResolutionDetails] = useState("");
   const [pendingResolve, setPendingResolve] = useState(false);
   const detailBase = admin ? "/admin/tickets" : "/app/tickets";
@@ -361,22 +379,152 @@ export function TicketDetailPage({ admin = false }) {
     }
   };
 
+  const updateClassification = async (updates) => {
+    try {
+      const { data } = await api.patch(`/tickets/${id}/classification`, updates);
+      setTicket(data.data.ticket);
+      notify("Incident classification updated");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
+  const toggleMajorIncident = async () => {
+    setSaving(true);
+    try {
+      const nextMajor = !ticket.isMajorIncident;
+      const { data } = await api.patch(`/tickets/${id}/major-incident`, {
+        isMajorIncident: nextMajor,
+        reason: majorReason.trim() || undefined,
+      });
+      setTicket(data.data.ticket);
+      setConfirmMajor(false);
+      setMajorReason("");
+      notify(nextMajor ? "Major incident declared" : "Major incident status cleared");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const escalate = async (event) => {
+    event.preventDefault();
+    if (escalateReason.trim().length < 4) return;
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/tickets/${id}/escalate`, {
+        escalationLevel: Number(escalateLevel),
+        reason: escalateReason.trim(),
+      });
+      setTicket(data.data.ticket);
+      setEscalateReason("");
+      notify(`Escalated to L${escalateLevel}`);
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitReopen = async (event) => {
+    event.preventDefault();
+    if (reopenReason.trim().length < 4) return;
+    setSaving(true);
+    try {
+      const { data } = await api.post(`/tickets/${id}/reopen`, { reason: reopenReason.trim() });
+      setTicket(data.data.ticket);
+      setReopenOpen(false);
+      setReopenReason("");
+      notify("Incident reopened");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openLinkModal = async () => {
+    setLinkOpen(true);
+    try {
+      const { data } = await api.get("/incidents", { params: { limit: 30, sortBy: "updatedAt", order: "desc" } });
+      const linkedIds = new Set((ticket.relatedIncidents || []).map((item) => item._id));
+      setLinkCandidates(
+        (data.data.tickets || []).filter((item) => item._id !== ticket._id && !linkedIds.has(item._id)),
+      );
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
+  const linkRelated = async (event) => {
+    event.preventDefault();
+    if (!selectedRelatedId) return;
+    setSaving(true);
+    try {
+      const { data } = await api.post(`/tickets/${id}/related`, { relatedTicketId: selectedRelatedId });
+      setTicket(data.data.ticket);
+      setSelectedRelatedId("");
+      setLinkOpen(false);
+      notify("Related incident linked");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const unlinkRelated = async (relatedId) => {
+    try {
+      const { data } = await api.delete(`/tickets/${id}/related/${relatedId}`);
+      setTicket(data.data.ticket);
+      notify("Related incident unlinked");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
   if (loading) return <DetailSkeleton />;
   if (error || !ticket) return <ErrorState message={error || "Ticket not found"} onRetry={load} />;
 
   const canCancel = ticket.status === "Open" && (admin || ticket.createdBy?._id === user._id);
+  const canReopen =
+    (admin && ["Resolved", "Closed"].includes(ticket.status)) ||
+    (!admin && ticket.createdBy?._id === user._id && ticket.status === "Resolved");
   return (
     <>
       <div className="mb-5">
         <Link to={detailBase} className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-brand-700"><ArrowLeft className="h-4 w-4" /> Back to tickets</Link>
       </div>
+      {ticket.isMajorIncident && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <div className="flex items-center gap-2.5">
+            <AlertOctagon className="h-5 w-5 shrink-0 text-red-600" />
+            <div>
+              <p className="font-semibold">Major Incident Active</p>
+              <p className="text-xs text-red-700">
+                Declared {ticket.majorIncidentDeclaredAt ? formatDate(ticket.majorIncidentDeclaredAt) : "recently"}
+                {ticket.majorIncidentDeclaredBy?.name ? ` by ${ticket.majorIncidentDeclaredBy.name}` : ""}
+              </p>
+            </div>
+          </div>
+          <MajorIncidentBadge />
+        </div>
+      )}
       <PageHeader
-        eyebrow={ticket.ticketNumber}
+        eyebrow={`${ticket.type || "Incident"} · ${ticket.ticketNumber}`}
         title={ticket.title}
         description={`Created by ${ticket.createdBy?.name || "Unknown"} · ${formatDate(ticket.createdAt)}`}
         action={
           <div className="flex flex-wrap gap-2">
             {canEdit && !editing && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>}
+            {canReopen && <Button variant="secondary" onClick={() => setReopenOpen(true)}><RotateCcw className="h-4 w-4" /> Reopen incident</Button>}
             {canCancel && <Button variant="danger" onClick={() => setConfirmCancel(true)}><X className="h-4 w-4" /> Cancel ticket</Button>}
           </div>
         }
@@ -393,7 +541,15 @@ export function TicketDetailPage({ admin = false }) {
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={ticket.status} /><PriorityBadge priority={ticket.priority} />
+                  {ticket.severity && <SeverityBadge severity={ticket.severity} />}
+                  <StatusBadge status={ticket.status} />
+                  <PriorityBadge priority={ticket.priority} />
+                  {ticket.isMajorIncident && <MajorIncidentBadge />}
+                  {ticket.escalationLevel > 0 && (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                      Escalated L{ticket.escalationLevel}
+                    </span>
+                  )}
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{ticket.category}</span>
                 </div>
                 <h2 className="mt-5 text-lg font-semibold text-navy-950">Issue description</h2>
@@ -442,6 +598,75 @@ export function TicketDetailPage({ admin = false }) {
                   )}
                 </div>
               )}
+              <div className="mt-5 border-t border-slate-100 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-navy-950">Incident classification &amp; major incident</h3>
+                  {!["Closed", "Cancelled"].includes(ticket.status) && (
+                    <Button
+                      variant={ticket.isMajorIncident ? "secondary" : "danger"}
+                      className="min-h-9 px-3 py-1.5 text-xs"
+                      onClick={() => setConfirmMajor(true)}
+                    >
+                      <AlertOctagon className="h-3.5 w-3.5" />
+                      {ticket.isMajorIncident ? "Clear major incident" : "Declare major incident"}
+                    </Button>
+                  )}
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <Field as="select" label="Severity" value={ticket.severity || "SEV-3"} onChange={(event) => updateClassification({ severity: event.target.value })}>
+                    {severities.map((sev) => <option key={sev} value={sev}>{sev}</option>)}
+                  </Field>
+                  <Field as="select" label="Impact" value={ticket.impact || "Medium"} onChange={(event) => updateClassification({ impact: event.target.value })}>
+                    {assessmentLevels.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+                  </Field>
+                  <Field as="select" label="Urgency" value={ticket.urgency || "Medium"} onChange={(event) => updateClassification({ urgency: event.target.value })}>
+                    {assessmentLevels.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+                  </Field>
+                </div>
+              </div>
+              {!["Resolved", "Closed", "Cancelled"].includes(ticket.status) && (
+                <form onSubmit={escalate} className="mt-5 border-t border-slate-100 pt-5">
+                  <h3 className="text-sm font-semibold text-navy-950">Escalate incident</h3>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr_auto] sm:items-end">
+                    <Field as="select" label="Escalation tier" value={escalateLevel} onChange={(event) => setEscalateLevel(event.target.value)}>
+                      <option value="1">Level 1 · Specialist</option>
+                      <option value="2">Level 2 · Engineering</option>
+                      <option value="3">Level 3 · Incident Bridge</option>
+                    </Field>
+                    <Field label="Escalation reason" value={escalateReason} onChange={(event) => setEscalateReason(event.target.value)} minLength={4} maxLength={500} placeholder="Why does this require escalation?" required />
+                    <Button type="submit" variant="secondary" disabled={saving || escalateReason.trim().length < 4}>
+                      <ArrowUpCircle className="h-4 w-4" /> Escalate
+                    </Button>
+                  </div>
+                </form>
+              )}
+              <div className="mt-5 border-t border-slate-100 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-navy-950">Related incidents</h3>
+                  <Button variant="secondary" className="min-h-8 px-3 py-1 text-xs" onClick={openLinkModal}>
+                    <Link2 className="h-3.5 w-3.5" /> Link related incident
+                  </Button>
+                </div>
+                {ticket.relatedIncidents?.length ? (
+                  <div className="mt-3 space-y-2">
+                    {ticket.relatedIncidents.map((rel) => (
+                      <div key={rel._id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs">
+                        <Link to={`/admin/tickets/${rel._id}`} className="min-w-0 flex-1 truncate font-medium text-brand-700 hover:underline">
+                          {rel.ticketNumber} · {rel.title}
+                        </Link>
+                        <div className="flex items-center gap-2">
+                          {rel.severity && <SeverityBadge severity={rel.severity} />}
+                          <button type="button" onClick={() => unlinkRelated(rel._id)} aria-label={`Unlink ${rel.ticketNumber}`} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                            <Unlink className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-400">No linked incidents yet.</p>
+                )}
+              </div>
             </Card>
           )}
           <Card className="p-5 sm:p-6">
@@ -490,11 +715,26 @@ export function TicketDetailPage({ admin = false }) {
             </div>
           </Card>
           <Card className="divide-y divide-slate-100 p-5">
-            <h2 className="pb-4 font-semibold text-navy-950">Request information</h2>
+            <h2 className="pb-4 font-semibold text-navy-950">Incident information</h2>
+            <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Severity</span><span className="font-medium text-slate-700">{ticket.severity || "SEV-3"}</span></div>
+            <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Impact / Urgency</span><span className="font-medium text-slate-700">{ticket.impact || "Medium"} / {ticket.urgency || "Medium"}</span></div>
+            <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Escalation</span><span className="font-medium text-slate-700">{ticket.escalationLevel ? `Level ${ticket.escalationLevel}` : "Standard (L0)"}</span></div>
             <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Created</span><span className="font-medium text-slate-700">{formatDate(ticket.createdAt)}</span></div>
             <div className="flex justify-between py-3 text-sm"><span className="text-slate-500">Last updated</span><span className="font-medium text-slate-700">{formatDate(ticket.updatedAt)}</span></div>
             <div className="flex justify-between gap-3 py-3 text-sm"><span className="text-slate-500">Assigned to</span><span className="text-right font-medium text-slate-700">{ticket.assignedTo?.name || "Unassigned"}</span></div>
           </Card>
+          {!admin && ticket.relatedIncidents?.length > 0 && (
+            <Card className="p-5">
+              <h2 className="font-semibold text-navy-950">Related incidents</h2>
+              <div className="mt-3 space-y-2">
+                {ticket.relatedIncidents.map((rel) => (
+                  <div key={rel._id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                    {rel.ticketNumber} · {rel.title} ({rel.status})
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
       {confirmCancel && (
@@ -506,6 +746,54 @@ export function TicketDetailPage({ admin = false }) {
           onCancel={() => setConfirmCancel(false)}
           onConfirm={cancelTicket}
         />
+      )}
+      {confirmMajor && (
+        <Modal title={ticket.isMajorIncident ? "Clear major incident status?" : "Declare major incident?"} onClose={() => !saving && setConfirmMajor(false)} disableClose={saving}>
+          <p className="text-sm leading-6 text-slate-500">
+            {ticket.isMajorIncident
+              ? "This will remove the active Major Incident flag while retaining all audit history."
+              : "Declaring a Major Incident escalates severity to SEV-1 and priority to Critical, and highlights this incident across dashboards."}
+          </p>
+          <Field className="mt-4" label="Declaration note (optional)" value={majorReason} onChange={(event) => setMajorReason(event.target.value)} maxLength={500} placeholder="Impact scope or bridge reference" />
+          <div className="mt-6 flex justify-end gap-3">
+            <Button variant="secondary" onClick={() => setConfirmMajor(false)} disabled={saving}>Cancel</Button>
+            <Button variant={ticket.isMajorIncident ? "primary" : "danger"} loading={saving} disabled={saving} onClick={toggleMajorIncident}>
+              {ticket.isMajorIncident ? "Clear flag" : "Declare major incident"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {reopenOpen && (
+        <Modal title="Reopen incident" onClose={() => !saving && setReopenOpen(false)} disableClose={saving}>
+          <form onSubmit={submitReopen} className="space-y-4">
+            <p className="text-sm text-slate-500">Provide a reason for reopening this incident. It will return to Open status and log an audit entry.</p>
+            <Field as="textarea" label="Reopen reason" value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} minLength={4} maxLength={500} placeholder="Issue recurred after fix deployment" required />
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setReopenOpen(false)} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving} disabled={saving || reopenReason.trim().length < 4}>Reopen incident</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {linkOpen && (
+        <Modal title="Link related incident" onClose={() => !saving && setLinkOpen(false)} disableClose={saving}>
+          <form onSubmit={linkRelated} className="space-y-4">
+            {linkCandidates.length ? (
+              <Field as="select" label="Select incident" value={selectedRelatedId} onChange={(event) => setSelectedRelatedId(event.target.value)} required>
+                <option value="">Choose an incident...</option>
+                {linkCandidates.map((item) => (
+                  <option key={item._id} value={item._id}>{item.ticketNumber} · {item.title} ({item.severity || "SEV-3"})</option>
+                ))}
+              </Field>
+            ) : (
+              <p className="text-sm text-slate-500">No other unlinked incidents found.</p>
+            )}
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setLinkOpen(false)} disabled={saving}>Close</Button>
+              {linkCandidates.length > 0 && <Button type="submit" loading={saving} disabled={saving || !selectedRelatedId}>Link incident</Button>}
+            </div>
+          </form>
+        </Modal>
       )}
     </>
   );

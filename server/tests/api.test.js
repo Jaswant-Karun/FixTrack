@@ -741,3 +741,140 @@ describe("ticket workflows", () => {
     expect(regexSearch.body.data.tickets).toHaveLength(0);
   });
 });
+
+describe("incident management workflows", () => {
+  it("derives severity from impact/urgency and blocks user manipulation of severity or escalation", async () => {
+    const owner = await createUser({ name: "Incident Reporter" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+
+    const created = await request(app)
+      .post("/api/incidents")
+      .set("Cookie", ownerCookie)
+      .send({
+        title: "Core auth service latency spike",
+        description: "Authentication API response times jumped above 10 seconds.",
+        category: "Software",
+        impact: "Critical",
+        urgency: "High",
+        severity: "SEV-4",
+      });
+
+    expect(created.status).toBe(201);
+    expect(created.body.data.ticket.priority).toBe("Critical");
+    expect(created.body.data.ticket.severity).toBe("SEV-1");
+
+    const tid = created.body.data.ticket._id;
+    const [putSev, classDenied, majorDenied, escalateDenied, linkDenied] = await Promise.all([
+      request(app).put(`/api/tickets/${tid}`).set("Cookie", ownerCookie).send({ severity: "SEV-4" }),
+      request(app).patch(`/api/tickets/${tid}/classification`).set("Cookie", ownerCookie).send({ severity: "SEV-4" }),
+      request(app).patch(`/api/tickets/${tid}/major-incident`).set("Cookie", ownerCookie).send({ isMajorIncident: true }),
+      request(app).patch(`/api/tickets/${tid}/escalate`).set("Cookie", ownerCookie).send({ escalationLevel: 2, reason: "Needs tier 2" }),
+      request(app).post(`/api/tickets/${tid}/related`).set("Cookie", ownerCookie).send({ relatedTicketId: tid }),
+    ]);
+
+    expect(putSev.status).toBe(403);
+    expect(classDenied.status).toBe(403);
+    expect(majorDenied.status).toBe(403);
+    expect(escalateDenied.status).toBe(403);
+    expect(linkDenied.status).toBe(403);
+  });
+
+  it("supports admin classification, major incident declaration, escalation, linking, and reopening rules", async () => {
+    const owner = await createUser({ name: "Outage Reporter" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+
+    const primary = await createTicket(owner, { title: "Primary database outage", priority: "Low", severity: "SEV-4" });
+    const secondary = await createTicket(owner, { title: "Secondary cache timeout", priority: "Medium", severity: "SEV-3" });
+
+    const classified = await request(app)
+      .patch(`/api/tickets/${primary.id}/classification`)
+      .set("Cookie", adminCookie)
+      .send({ severity: "SEV-2", impact: "High", urgency: "High" });
+    const declared = await request(app)
+      .patch(`/api/tickets/${primary.id}/major-incident`)
+      .set("Cookie", adminCookie)
+      .send({ isMajorIncident: true, reason: "Multi-region customer impact" });
+    const escalated = await request(app)
+      .patch(`/api/tickets/${primary.id}/escalate`)
+      .set("Cookie", adminCookie)
+      .send({ escalationLevel: 3, reason: "Paging incident commander" });
+    const selfLink = await request(app)
+      .post(`/api/tickets/${primary.id}/related`)
+      .set("Cookie", adminCookie)
+      .send({ relatedTicketId: primary.id });
+    const linked = await request(app)
+      .post(`/api/tickets/${primary.id}/related`)
+      .set("Cookie", adminCookie)
+      .send({ relatedTicketId: secondary.id });
+
+    const adminDashboard = await request(app).get("/api/admin/dashboard").set("Cookie", adminCookie);
+    const sevSorted = await request(app)
+      .get("/api/incidents")
+      .set("Cookie", adminCookie)
+      .query({ sortBy: "severity", order: "desc" });
+
+    expect(classified.status).toBe(200);
+    expect(classified.body.data.ticket.severity).toBe("SEV-2");
+    expect(declared.status).toBe(200);
+    expect(declared.body.data.ticket.isMajorIncident).toBe(true);
+    expect(declared.body.data.ticket.severity).toBe("SEV-1");
+    expect(declared.body.data.ticket.status).toBe("In Progress");
+    expect(escalated.status).toBe(200);
+    expect(escalated.body.data.ticket.escalationLevel).toBe(3);
+    expect(selfLink.status).toBe(422);
+    expect(linked.status).toBe(200);
+    expect(linked.body.data.ticket.relatedIncidents[0]._id).toBe(secondary.id);
+    expect(adminDashboard.body.data.majorIncidents).toHaveLength(1);
+    expect(sevSorted.body.data.tickets.map((t) => t.severity)).toEqual(["SEV-1", "SEV-3"]);
+
+    await request(app)
+      .patch(`/api/tickets/${primary.id}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Resolved", resolutionDetails: "Failover completed." });
+    const userReopenedResolved = await request(app)
+      .post(`/api/tickets/${primary.id}/reopen`)
+      .set("Cookie", ownerCookie)
+      .send({ reason: "Errors resumed after failover" });
+
+    expect(userReopenedResolved.status).toBe(200);
+    expect(userReopenedResolved.body.data.ticket.status).toBe("Open");
+    expect(userReopenedResolved.body.data.ticket.reopenedCount).toBe(1);
+
+    await request(app)
+      .patch(`/api/tickets/${primary.id}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Closed" });
+    const userReopenClosed = await request(app)
+      .post(`/api/tickets/${primary.id}/reopen`)
+      .set("Cookie", ownerCookie)
+      .send({ reason: "Trying to reopen closed ticket" });
+    const adminReopenClosed = await request(app)
+      .post(`/api/tickets/${primary.id}/reopen`)
+      .set("Cookie", adminCookie)
+      .send({ reason: "Post-incident review reopened" });
+
+    expect(userReopenClosed.status).toBe(403);
+    expect(adminReopenClosed.status).toBe(200);
+    expect(adminReopenClosed.body.data.ticket.status).toBe("Open");
+
+    const activity = await Activity.find({ ticket: primary.id });
+    const actions = activity.map((entry) => entry.action);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        "severity_changed",
+        "major_incident_declared",
+        "escalated",
+        "related_linked",
+        "reopened",
+      ]),
+    );
+  });
+});
