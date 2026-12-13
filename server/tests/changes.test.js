@@ -125,6 +125,16 @@ describe("Change management", () => {
     expect(standard.body.data.change.approvalStatus).toBe("Pending");
     expect(standard.body.data.change.requestedBy._id).toBe(agent._id.toString());
     expect(await ChangeRequest.countDocuments()).toBe(1);
+
+    const adminRequest = await request(app)
+      .post("/api/changes")
+      .set("Cookie", adminCookie)
+      .send(changePayload("Normal", { owner: agent._id.toString() }));
+    const selfReview = await request(app)
+      .post(`/api/changes/${adminRequest.body.data.change._id}/review`)
+      .set("Cookie", adminCookie)
+      .send({ notes: "The requester cannot review their own submitted change." });
+    expect(selfReview.status).toBe(403);
   });
 
   it("runs an emergency change through independent approval, implementation, review, and linked-record history", async () => {
@@ -289,5 +299,38 @@ describe("Change management", () => {
     expect(rejected.body.data.change.status).toBe("Rejected");
     expect(rejected.body.data.change.approvalStatus).toBe("Rejected");
     expect(rejected.body.data.change.rejectedBy._id).toBe(admin._id.toString());
+  });
+
+  it("records a failed implementation outcome after a normal change is approved and scheduled", async () => {
+    const submitted = await request(app)
+      .post("/api/changes")
+      .set("Cookie", agentCookie)
+      .send(changePayload("Normal", { owner: agent._id.toString() }));
+    const changeId = submitted.body.data.change._id;
+    await request(app)
+      .post(`/api/changes/${changeId}/review`)
+      .set("Cookie", adminCookie)
+      .send({ notes: "Reviewed the business impact and the recovery procedure." });
+    await request(app)
+      .post(`/api/changes/${changeId}/approval`)
+      .set("Cookie", adminCookie)
+      .send({ decision: "Approved", note: "Approved for the proposed window." });
+    await request(app)
+      .post(`/api/changes/${changeId}/schedule`)
+      .set("Cookie", adminCookie)
+      .send({
+        plannedStart: new Date(Date.now() - 30000).toISOString(),
+        plannedEnd: new Date(Date.now() + 1800000).toISOString(),
+      });
+    await request(app).post(`/api/changes/${changeId}/implementation/start`).set("Cookie", agentCookie);
+
+    const failed = await request(app)
+      .post(`/api/changes/${changeId}/implementation/outcome`)
+      .set("Cookie", agentCookie)
+      .send({ result: "Failed", details: "Health checks detected elevated packet loss after deployment." });
+    expect(failed.status).toBe(200);
+    expect(failed.body.data.change.status).toBe("Failed");
+    expect(failed.body.data.change.implementationResult).toBe("Failed");
+    expect(failed.body.data.change.implementationDetails).toContain("packet loss");
   });
 });
