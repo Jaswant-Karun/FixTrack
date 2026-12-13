@@ -4,6 +4,7 @@ const Activity = require("../models/Activity");
 const { SLABreach } = require("../models/SLABreach");
 const { sendSuccess } = require("../utils/responses");
 const { getPolicyMap, computeTicketSlaSnapshot, attachSlaSnapshot } = require("../services/slaService");
+const { recordAudit } = require("../services/auditLogService");
 
 async function dashboard(_req, res) {
   const [
@@ -155,6 +156,7 @@ async function updateUserRole(req, res, next) {
   }
   const target = await User.findById(req.params.id);
   if (!target) return next(Object.assign(new Error("User not found"), { statusCode: 404 }));
+  const previousRole = target.role;
   if (target.role === "ADMIN" && req.body.role === "USER") {
     const remainingAdmins = await User.countDocuments({ role: "ADMIN" });
     if (remainingAdmins <= 1) {
@@ -163,6 +165,16 @@ async function updateUserRole(req, res, next) {
   }
   target.role = req.body.role;
   await target.save();
+  if (previousRole !== target.role) {
+    await recordAudit({
+      actor: req.user,
+      action: "user.role_changed",
+      resourceType: "user",
+      resourceId: target._id,
+      before: { role: previousRole },
+      after: { role: target.role },
+    });
+  }
   return sendSuccess(res, { user: target });
 }
 

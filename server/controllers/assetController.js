@@ -4,6 +4,7 @@ const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
 const { getAgentTeamIds } = require("../services/teamService");
 const { sendSuccess } = require("../utils/responses");
+const { recordAudit } = require("../services/auditLogService");
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const userId = (user) => user._id.toString();
@@ -241,6 +242,7 @@ async function updateAssignment(req, res) {
   }
   const previous = asset.assignedUser?.toString() || "";
   const next = assignedUserId ? assignedUserId.toString() : "";
+  const previousStatus = asset.status;
   if (previous === next) {
     await asset.populate("assignedUser", "name email role");
     return sendSuccess(res, { asset });
@@ -249,6 +251,14 @@ async function updateAssignment(req, res) {
   asset.status = assignedUserId ? "Assigned" : asset.status === "Assigned" ? "Available" : asset.status;
   asset.updatedBy = req.user._id;
   await asset.save();
+  await recordAudit({
+    actor: req.user,
+    action: assignedUserId ? "asset.assigned" : "asset.unassigned",
+    resourceType: "asset",
+    resourceId: asset._id,
+    before: { assignedUser: previous || null, status: previousStatus },
+    after: { assignedUser: next || null, status: asset.status },
+  });
   await writeHistory({
     asset,
     actor: req.user,

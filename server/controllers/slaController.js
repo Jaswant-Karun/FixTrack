@@ -3,6 +3,7 @@ const { SLABreach } = require("../models/SLABreach");
 const { Ticket, priorities } = require("../models/Ticket");
 const User = require("../models/User");
 const { sendSuccess } = require("../utils/responses");
+const { recordAudit } = require("../services/auditLogService");
 const {
   ensureDefaultPolicies,
   getPolicyMap,
@@ -49,6 +50,7 @@ async function updatePolicy(req, res) {
 
   const policy = await SLAPolicy.findOne({ priority });
   if (!policy) throw httpError("SLA policy not found", 404);
+  const before = policyAuditSnapshot(policy);
 
   if (req.body.name !== undefined) policy.name = req.body.name.trim();
   if (req.body.description !== undefined) policy.description = req.body.description.trim();
@@ -110,11 +112,34 @@ async function updatePolicy(req, res) {
 
   policy.updatedBy = req.user._id;
   await policy.save();
+  await recordAudit({
+    actor: req.user,
+    action: "sla_policy.updated",
+    resourceType: "sla_policy",
+    resourceId: policy._id,
+    before,
+    after: policyAuditSnapshot(policy),
+  });
   const syncedTickets = await resyncTicketsForPriority(priority);
   await policy.populate("escalationRules.autoAssignAdmin", "name email role");
   await policy.populate("updatedBy", "name email");
 
   return sendSuccess(res, { policy, syncedTickets });
+}
+
+function policyAuditSnapshot(policy) {
+  const value = policy.toObject({ depopulate: true });
+  return {
+    priority: value.priority,
+    name: value.name,
+    description: value.description,
+    firstResponseMinutes: value.firstResponseMinutes,
+    resolutionMinutes: value.resolutionMinutes,
+    warningThresholdPercent: value.warningThresholdPercent,
+    businessHours: value.businessHours,
+    escalationRules: value.escalationRules,
+    isActive: value.isActive,
+  };
 }
 
 async function slaReport(req, res) {

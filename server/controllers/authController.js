@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { sendSuccess } = require("../utils/responses");
+const { recordAudit } = require("../services/auditLogService");
 
 function createToken(userId) {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
@@ -34,6 +35,13 @@ async function register(req, res) {
   const { name, email, password } = req.body;
   const user = await User.create({ name, email, password });
   setSessionCookie(res, createToken(user._id));
+  await recordAudit({
+    actor: user,
+    action: "authentication.registered",
+    resourceType: "authentication",
+    resourceId: user._id,
+    after: { email: user.email, role: user.role },
+  });
   return sendSuccess(res, { user }, 201);
 }
 
@@ -43,6 +51,13 @@ async function login(req, res, next) {
     return next(Object.assign(new Error("Email or password is incorrect"), { statusCode: 401 }));
   }
   setSessionCookie(res, createToken(user._id));
+  await recordAudit({
+    actor: user,
+    action: "authentication.login_succeeded",
+    resourceType: "authentication",
+    resourceId: user._id,
+    after: { role: user.role },
+  });
   return sendSuccess(res, { user });
 }
 

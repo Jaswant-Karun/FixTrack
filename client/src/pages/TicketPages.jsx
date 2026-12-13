@@ -5,6 +5,7 @@ import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState,
 import TicketForm from "../components/TicketForm";
 import TicketFeedback from "../components/TicketFeedback";
 import KnowledgeSuggestions from "../components/KnowledgeSuggestions";
+import DuplicateSuggestions from "../components/DuplicateSuggestions";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -246,7 +247,14 @@ export function CreateTicketPage() {
     <>
       <PageHeader eyebrow="New request" title="Tell us what needs attention" description="Share a few details so the support team can get to work." />
       <Card className="max-w-3xl p-5 sm:p-7">
-        <TicketForm allowPriority enableAssetSelection onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
+        <TicketForm
+          allowPriority
+          enableAssetSelection
+          showDuplicateSuggestions
+          onSubmit={submit}
+          submitting={submitting}
+          submitLabel="Submit request"
+        />
       </Card>
     </>
   );
@@ -276,6 +284,10 @@ export function TicketDetailPage({ admin = false, agent = false }) {
   const [commentVisibility, setCommentVisibility] = useState("public");
   const [isFollowing, setIsFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
+  const [duplicateSuggestions, setDuplicateSuggestions] = useState([]);
+  const [duplicateLoading, setDuplicateLoading] = useState(false);
+  const [duplicateError, setDuplicateError] = useState("");
+  const [duplicateSavingId, setDuplicateSavingId] = useState("");
   const [followSaving, setFollowSaving] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmMajor, setConfirmMajor] = useState(false);
@@ -338,6 +350,27 @@ export function TicketDetailPage({ admin = false, agent = false }) {
   }, [id, admin, user?._id]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!ticket || ticket.type !== "Incident") {
+      setDuplicateSuggestions([]);
+      return undefined;
+    }
+    let active = true;
+    setDuplicateLoading(true);
+    setDuplicateError("");
+    api.get(`/tickets/${ticket._id}/duplicates`)
+      .then(({ data }) => {
+        if (active) setDuplicateSuggestions(data.data.suggestions || []);
+      })
+      .catch((requestError) => {
+        if (active) setDuplicateError(getErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setDuplicateLoading(false);
+      });
+    return () => { active = false; };
+  }, [ticket?._id, ticket?.type]);
 
   const saveTicket = async (payload) => {
     setSaving(true);
@@ -583,6 +616,23 @@ export function TicketDetailPage({ admin = false, agent = false }) {
     }
   };
 
+  const decideDuplicate = async (candidateId, decision) => {
+    setDuplicateSavingId(candidateId);
+    try {
+      const { data } = await api.post(`/tickets/${id}/duplicates/${candidateId}`, { decision });
+      setDuplicateSuggestions((current) => current.map((suggestion) =>
+        suggestion.candidateTicket?._id === candidateId
+          ? { ...suggestion, ...data.data.suggestion }
+          : suggestion,
+      ));
+      notify(decision === "confirmed" ? "Duplicate suggestion confirmed" : "Duplicate suggestion dismissed");
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setDuplicateSavingId("");
+    }
+  };
+
   const decideApproval = async (decision) => {
     if (decision === "Rejected" && !approvalNote.trim()) {
       notify("Please provide a reason before rejecting", "error");
@@ -756,6 +806,17 @@ export function TicketDetailPage({ admin = false, agent = false }) {
             onFeedbackChange={setFeedback}
           />
           <KnowledgeSuggestions category={ticket.category} search={`${ticket.title} ${ticket.description}`} />
+          {ticket.type === "Incident" && (
+            <DuplicateSuggestions
+              suggestions={duplicateSuggestions}
+              loading={duplicateLoading}
+              error={duplicateError}
+              detailBase={detailBase}
+              canDecide={isStaff}
+              savingId={duplicateSavingId}
+              onDecision={decideDuplicate}
+            />
+          )}
           {admin && ticket.type === "Service Request" && ticket.approvalStatus === "Pending Approval" && (
             <Card className="border-amber-200 bg-amber-50/50 p-5">
               <div className="flex items-center gap-2">

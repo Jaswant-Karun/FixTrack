@@ -3,7 +3,9 @@ const { body } = require("express-validator");
 const ticketController = require("../controllers/ticketController");
 const catalogController = require("../controllers/catalogController");
 const feedbackController = require("../controllers/feedbackController");
+const duplicateController = require("../controllers/duplicateController");
 const { authenticate, requireRole } = require("../middleware/auth");
+const { categories } = require("../models/Ticket");
 const validate = require("../middleware/validate");
 const asyncHandler = require("../utils/asyncHandler");
 const {
@@ -31,6 +33,30 @@ router
   .post(createTicketRules, validate, asyncHandler(ticketController.createTicket))
   .get(listRules, validate, asyncHandler(ticketController.listTickets));
 
+router.post(
+  "/duplicates/check",
+  body("title").trim().isLength({ min: 4, max: 120 }).withMessage("Title must be 4 to 120 characters"),
+  body("description").trim().isLength({ min: 10, max: 5000 }).withMessage("Description must be 10 to 5000 characters"),
+  body("category").isIn(categories).withMessage("Choose a valid category"),
+  body("assetId").optional({ values: "falsy" }).isMongoId().withMessage("Asset ID is invalid"),
+  validate,
+  asyncHandler(duplicateController.checkDuplicates),
+);
+router.get(
+  "/:id/duplicates",
+  idRule,
+  validate,
+  asyncHandler(duplicateController.getTicketDuplicates),
+);
+router.post(
+  "/:id/duplicates/:candidateId",
+  requireRole("AGENT", "ADMIN"),
+  idRule,
+  param("candidateId").isMongoId().withMessage("Candidate ticket ID is invalid"),
+  body("decision").isIn(["confirmed", "dismissed"]).withMessage("Decision must be confirmed or dismissed"),
+  validate,
+  asyncHandler(duplicateController.decideDuplicate),
+);
 router.get("/summary", asyncHandler(ticketController.ticketSummary));
 router.get("/:id/comments", idRule, validate, asyncHandler(ticketController.listComments));
 router.post("/:id/comments", commentRules, validate, asyncHandler(ticketController.addComment));

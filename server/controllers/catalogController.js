@@ -4,6 +4,7 @@ const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
 const { notifyUsers } = require("../services/notificationService");
 const { sendSuccess, recordActivity } = require("../utils/responses");
+const { recordAudit } = require("../services/auditLogService");
 const { severityFromPriority } = require("../services/incidentService");
 const { ensureDefaultCatalog, validateAndSanitizeCustomFields } = require("../services/catalogService");
 const { getPolicyMap, getPolicyForPriority, attachSlaSnapshot, applyTicketSlaSync } = require("../services/slaService");
@@ -141,6 +142,23 @@ async function submitServiceRequest(req, res) {
   });
 
   await applyTicketSlaSync(ticket);
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.created",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    after: {
+      ticketNumber: ticket.ticketNumber,
+      title: ticket.title,
+      description: ticket.description,
+      category: ticket.category,
+      priority: ticket.priority,
+      severity: ticket.severity,
+      status: ticket.status,
+      approvalStatus: ticket.approvalStatus,
+      catalogItem: ticket.catalogItem.toString(),
+    },
+  });
   const serviceActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -221,6 +239,7 @@ async function decideServiceApproval(req, res) {
     throw httpError("Provide a reason when rejecting a service request", 422);
   }
 
+  const beforeAudit = { status: ticket.status, approvalStatus: ticket.approvalStatus };
   const previousStatus = ticket.status;
   ticket.approvalStatus = decision;
   ticket.approvedBy = req.user._id;
@@ -241,6 +260,14 @@ async function decideServiceApproval(req, res) {
     resume: decision === "Approved",
   });
   await applyTicketSlaSync(ticket);
+  await recordAudit({
+    actor: req.user,
+    action: `ticket.request_${decision.toLowerCase()}`,
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: { status: ticket.status, approvalStatus: ticket.approvalStatus },
+  });
   const approvalActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,

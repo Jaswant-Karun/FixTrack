@@ -3,6 +3,7 @@ const { body, param, query } = require("express-validator");
 const adminController = require("../controllers/adminController");
 const feedbackController = require("../controllers/feedbackController");
 const reportController = require("../controllers/reportController");
+const auditLogController = require("../controllers/auditLogController");
 const { authenticate, requireRole } = require("../middleware/auth");
 const validate = require("../middleware/validate");
 const asyncHandler = require("../utils/asyncHandler");
@@ -13,6 +14,27 @@ const router = express.Router();
 router.use(authenticate, requireRole("ADMIN"));
 
 router.get("/dashboard", asyncHandler(adminController.dashboard));
+router.get(
+  "/audit-logs",
+  query("page").optional({ values: "falsy" }).isInt({ min: 1 }).withMessage("Page must be a positive integer"),
+  query("limit").optional({ values: "falsy" }).isInt({ min: 1, max: 100 }).withMessage("Limit must be between 1 and 100"),
+  query("action").optional({ values: "falsy" }).trim().isLength({ max: 100 }).withMessage("Action cannot exceed 100 characters"),
+  query("resourceType").optional({ values: "falsy" }).isIn([
+    "authentication",
+    "ticket",
+    "user",
+    "sla_policy",
+    "automation_rule",
+    "change_request",
+    "asset",
+    "duplicate_suggestion",
+  ]).withMessage("Resource type is invalid"),
+  query("actor").optional({ values: "falsy" }).isMongoId().withMessage("Actor ID is invalid"),
+  query("from").optional({ values: "falsy" }).isISO8601().withMessage("Start date must be a valid ISO date"),
+  query("to").optional({ values: "falsy" }).isISO8601().withMessage("End date must be a valid ISO date"),
+  validate,
+  asyncHandler(auditLogController.listAuditLogs),
+);
 const reportQueryRules = () => [
   query("from").optional({ values: "falsy" }).isISO8601().withMessage("Start date must be a valid ISO date"),
   query("to").optional({ values: "falsy" }).isISO8601().withMessage("End date must be a valid ISO date"),

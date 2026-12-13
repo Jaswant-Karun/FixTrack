@@ -19,6 +19,7 @@ const {
   evaluateSingleTicketRules,
 } = require("../services/slaService");
 const { getAgentTeamIds } = require("../services/teamService");
+const { recordAudit } = require("../services/auditLogService");
 const {
   processTicketCreatedEvent,
   processTicketChangeEvents,
@@ -26,6 +27,25 @@ const {
 
 const userId = (user) => user._id.toString();
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+
+function ticketAuditSnapshot(ticket) {
+  const referenceId = (value) => value?._id?.toString() || value?.toString() || null;
+  return {
+    ticketNumber: ticket.ticketNumber,
+    title: ticket.title,
+    description: ticket.description,
+    category: ticket.category,
+    priority: ticket.priority,
+    severity: ticket.severity,
+    status: ticket.status,
+    assignedTo: referenceId(ticket.assignedTo),
+    team: referenceId(ticket.team),
+    asset: referenceId(ticket.asset),
+    resolutionDetails: ticket.resolutionDetails || "",
+    isMajorIncident: Boolean(ticket.isMajorIncident),
+    escalationLevel: ticket.escalationLevel || 0,
+  };
+}
 
 async function loadAccessibleTicket(id, user) {
   const ticket = await Ticket.findById(id)
@@ -97,6 +117,13 @@ async function createTicket(req, res) {
     createdBy: req.user._id,
   });
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: false });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.created",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    after: ticketAuditSnapshot(ticket),
+  });
   const createdActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -312,6 +339,7 @@ async function getTicket(req, res) {
 async function updateTicket(req, res) {
   const ticket = await Ticket.findById(req.params.id);
   if (!ticket) throw httpError("Ticket not found", 404);
+  const beforeAudit = ticketAuditSnapshot(ticket);
   const isAdmin = req.user.role === "ADMIN";
   if (!isAdmin && ticket.createdBy.toString() !== userId(req.user)) {
     throw httpError("Ticket not found", 404);
@@ -398,6 +426,17 @@ async function updateTicket(req, res) {
       `ticket-change:${eventActivityId}`,
     );
   }
+  const afterAudit = ticketAuditSnapshot(ticket);
+  if (JSON.stringify(beforeAudit) !== JSON.stringify(afterAudit)) {
+    await recordAudit({
+      actor: req.user,
+      action: "ticket.updated",
+      resourceType: "ticket",
+      resourceId: ticket._id,
+      before: beforeAudit,
+      after: afterAudit,
+    });
+  }
   await ticket.populate("createdBy", "name email role");
   await ticket.populate("assignedTo", "name email role");
   await ticket.populate("asset", "assetTag name assetType category status");
@@ -412,8 +451,17 @@ async function cancelTicket(req, res) {
     throw httpError("Ticket not found", 404);
   }
   if (ticket.status !== "Open") throw httpError("Only open tickets can be cancelled", 409);
+  const beforeAudit = ticketAuditSnapshot(ticket);
   ticket.status = "Cancelled";
   await applyTicketSlaSync(ticket);
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.cancelled",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
   const activity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -469,6 +517,7 @@ async function updateStatus(req, res) {
   }
   if (ticket.status === nextStatus) return sendSuccess(res, { ticket });
 
+  const beforeAudit = ticketAuditSnapshot(ticket);
   const previousStatus = ticket.status;
   const isReopenTransition =
     ["Resolved", "Closed"].includes(previousStatus) && ["Open", "In Progress"].includes(nextStatus);
@@ -492,6 +541,14 @@ async function updateStatus(req, res) {
     actor: req.user,
     recordFirstResponse: ["ADMIN", "AGENT"].includes(req.user.role) && nextStatus !== "Open",
     resume: isReopenTransition,
+  });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.status_changed",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
   });
   const activity = await recordActivity({
     ticket: ticket._id,
@@ -528,6 +585,7 @@ async function assignTicket(req, res) {
 
   const previousAssignee = ticket.assignedTo ? await User.findById(ticket.assignedTo) : null;
   const previousTeam = ticket.team ? await Team.findById(ticket.team) : null;
+  const beforeAudit = ticketAuditSnapshot(ticket);
 
   let assignee = null;
   if (hasAssignee && assignedTo) {
@@ -567,6 +625,14 @@ async function assignTicket(req, res) {
   await applyTicketSlaSync(ticket, {
     actor: req.user,
     recordFirstResponse: Boolean(assigneeChanged && assignedTo),
+  });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.assignment_changed",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
   });
 
   if (teamChanged) {
@@ -645,8 +711,17 @@ async function claimTicket(req, res) {
     throw httpError("Agents can only claim unassigned tickets belonging to their team", 403);
   }
   if (!ticket.assignedTo) {
+    const beforeAudit = ticketAuditSnapshot(ticket);
     ticket.assignedTo = req.user._id;
     await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: true });
+    await recordAudit({
+      actor: req.user,
+      action: "ticket.claimed",
+      resourceType: "ticket",
+      resourceId: ticket._id,
+      before: beforeAudit,
+      after: ticketAuditSnapshot(ticket),
+    });
     const activity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
@@ -850,6 +925,7 @@ async function updateClassification(req, res) {
   const ticket = await Ticket.findById(req.params.id);
   if (!ticket) throw httpError("Ticket not found", 404);
 
+  const beforeAudit = ticketAuditSnapshot(ticket);
   const previousSeverity = ticket.severity;
   const previousPriority = ticket.priority;
 
@@ -868,6 +944,14 @@ async function updateClassification(req, res) {
   }
 
   await applyTicketSlaSync(ticket);
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.classification_changed",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
   if (ticket.severity !== previousSeverity) {
     await recordActivity({
       ticket: ticket._id,
@@ -913,6 +997,7 @@ async function declareMajorIncident(req, res) {
   const previousSeverity = ticket.severity;
   const previousPriority = ticket.priority;
   const previousStatus = ticket.status;
+  const beforeAudit = ticketAuditSnapshot(ticket);
 
   ticket.isMajorIncident = declare;
   if (declare) {
@@ -927,6 +1012,14 @@ async function declareMajorIncident(req, res) {
   }
 
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: declare });
+  await recordAudit({
+    actor: req.user,
+    action: declare ? "ticket.major_incident_declared" : "ticket.major_incident_cleared",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
   const majorActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -999,12 +1092,21 @@ async function escalateIncident(req, res) {
   const nextLevel = Number(req.body.escalationLevel);
   const previousLevel = ticket.escalationLevel || 0;
   const previousStatus = ticket.status;
+  const beforeAudit = ticketAuditSnapshot(ticket);
   ticket.escalationLevel = nextLevel;
   ticket.escalatedAt = new Date();
   ticket.escalationReason = req.body.reason.trim();
   if (ticket.status === "Open") ticket.status = "In Progress";
 
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: true });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.escalated",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -1056,12 +1158,21 @@ async function reopenIncident(req, res) {
   }
 
   const previousStatus = ticket.status;
+  const beforeAudit = ticketAuditSnapshot(ticket);
   ticket.status = "Open";
   ticket.resolvedAt = null;
   ticket.closedAt = null;
   ticket.reopenedCount = (ticket.reopenedCount || 0) + 1;
   ticket.reopenedAt = new Date();
   await applyTicketSlaSync(ticket, { resume: true });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.reopened",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
 
   const reopenActivity = await recordActivity({
     ticket: ticket._id,
@@ -1098,8 +1209,17 @@ async function pauseTicketSla(req, res) {
   if (ticket.sla?.isPaused) {
     throw httpError("SLA timer is already paused", 409);
   }
+  const beforeAudit = ticketAuditSnapshot(ticket);
   const reason = req.body.reason.trim();
   await applyTicketSlaSync(ticket, { pauseReason: reason });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.sla_paused",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -1123,8 +1243,17 @@ async function resumeTicketSla(req, res) {
   if (ticket.approvalStatus === "Pending Approval") {
     throw httpError("Service request SLA remains paused while approval is pending", 409);
   }
+  const beforeAudit = ticketAuditSnapshot(ticket);
   const previousReason = ticket.sla.pauseReason || "Paused";
   await applyTicketSlaSync(ticket, { resume: true });
+  await recordAudit({
+    actor: req.user,
+    action: "ticket.sla_resumed",
+    resourceType: "ticket",
+    resourceId: ticket._id,
+    before: beforeAudit,
+    after: ticketAuditSnapshot(ticket),
+  });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -1150,6 +1279,8 @@ async function linkRelatedIncident(req, res) {
 
   const alreadyLinked = ticket.relatedIncidents.some((entry) => entry.toString() === relatedTicketId);
   if (!alreadyLinked) {
+    const beforeTicket = ticketAuditSnapshot(ticket);
+    const beforeRelated = ticketAuditSnapshot(related);
     await Promise.all([
       Ticket.findByIdAndUpdate(ticket._id, { $addToSet: { relatedIncidents: related._id } }),
       Ticket.findByIdAndUpdate(related._id, { $addToSet: { relatedIncidents: ticket._id } }),
@@ -1168,6 +1299,24 @@ async function linkRelatedIncident(req, res) {
         newValue: `${ticket.ticketNumber} (${ticket.severity})`,
       }),
     ]);
+    await Promise.all([
+      recordAudit({
+        actor: req.user,
+        action: "ticket.related_incident_linked",
+        resourceType: "ticket",
+        resourceId: ticket._id,
+        before: beforeTicket,
+        after: { ...beforeTicket, relatedIncidents: [...(ticket.relatedIncidents || []).map((id) => id.toString()), related._id.toString()] },
+      }),
+      recordAudit({
+        actor: req.user,
+        action: "ticket.related_incident_linked",
+        resourceType: "ticket",
+        resourceId: related._id,
+        before: beforeRelated,
+        after: { ...beforeRelated, relatedIncidents: [...(related.relatedIncidents || []).map((id) => id.toString()), ticket._id.toString()] },
+      }),
+    ]);
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
   return sendSuccess(res, { ticket: populated });
@@ -1180,12 +1329,42 @@ async function unlinkRelatedIncident(req, res) {
     Ticket.findById(relatedId),
   ]);
   if (!ticket) throw httpError("Incident not found", 404);
+  const beforeTicket = ticketAuditSnapshot(ticket);
+  const beforeRelated = related ? ticketAuditSnapshot(related) : null;
 
   await Promise.all([
     Ticket.findByIdAndUpdate(ticket._id, { $pull: { relatedIncidents: relatedId } }),
     related ? Ticket.findByIdAndUpdate(related._id, { $pull: { relatedIncidents: ticket._id } }) : Promise.resolve(),
   ]);
   if (related) {
+    await Promise.all([
+      recordAudit({
+        actor: req.user,
+        action: "ticket.related_incident_unlinked",
+        resourceType: "ticket",
+        resourceId: ticket._id,
+        before: beforeTicket,
+        after: {
+          ...beforeTicket,
+          relatedIncidents: (ticket.relatedIncidents || [])
+            .filter((id) => id.toString() !== relatedId)
+            .map((id) => id.toString()),
+        },
+      }),
+      recordAudit({
+        actor: req.user,
+        action: "ticket.related_incident_unlinked",
+        resourceType: "ticket",
+        resourceId: related._id,
+        before: beforeRelated,
+        after: {
+          ...beforeRelated,
+          relatedIncidents: (related.relatedIncidents || [])
+            .filter((id) => id.toString() !== ticket._id.toString())
+            .map((id) => id.toString()),
+        },
+      }),
+    ]);
     await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
@@ -1199,6 +1378,7 @@ async function unlinkRelatedIncident(req, res) {
 }
 
 module.exports = {
+  loadAccessibleTicket,
   createTicket,
   listTickets,
   ticketSummary,

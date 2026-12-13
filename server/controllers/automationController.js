@@ -6,6 +6,7 @@ const {
   testRuleConditions,
 } = require("../services/automationService");
 const { sendSuccess } = require("../utils/responses");
+const { recordAudit } = require("../services/auditLogService");
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
@@ -25,6 +26,18 @@ function ruleFields(body) {
       value: value?.trim() || "",
       recipient: recipient || null,
     })),
+  };
+}
+
+function ruleAuditSnapshot(rule) {
+  return {
+    name: rule.name,
+    description: rule.description,
+    trigger: rule.trigger,
+    slaThreshold: rule.slaThreshold,
+    conditions: rule.conditions.map(({ field, operator, value }) => ({ field, operator, value })),
+    actions: rule.actions.map(({ type, value, recipient }) => ({ type, value, recipient })),
+    enabled: rule.enabled,
   };
 }
 
@@ -52,28 +65,57 @@ async function createRule(req, res) {
     createdBy: req.user._id,
     updatedBy: req.user._id,
   });
+  await recordAudit({
+    actor: req.user,
+    action: "automation_rule.created",
+    resourceType: "automation_rule",
+    resourceId: rule._id,
+    after: ruleAuditSnapshot(rule),
+  });
   return sendSuccess(res, { rule }, 201);
 }
 
 async function updateRule(req, res) {
   const fields = ruleFields(req.body);
   await validateRuleDefinition(fields);
+  const existing = await AutomationRule.findById(req.params.id);
+  if (!existing) throw httpError("Automation rule not found", 404);
+  const before = ruleAuditSnapshot(existing);
   const rule = await AutomationRule.findByIdAndUpdate(
     req.params.id,
     { ...fields, updatedBy: req.user._id },
     { returnDocument: "after", runValidators: true },
   );
   if (!rule) throw httpError("Automation rule not found", 404);
+  await recordAudit({
+    actor: req.user,
+    action: "automation_rule.updated",
+    resourceType: "automation_rule",
+    resourceId: rule._id,
+    before,
+    after: ruleAuditSnapshot(rule),
+  });
   return sendSuccess(res, { rule });
 }
 
 async function setRuleEnabled(req, res) {
+  const existing = await AutomationRule.findById(req.params.id);
+  if (!existing) throw httpError("Automation rule not found", 404);
+  const before = ruleAuditSnapshot(existing);
   const rule = await AutomationRule.findByIdAndUpdate(
     req.params.id,
     { enabled: req.body.enabled, updatedBy: req.user._id },
     { returnDocument: "after", runValidators: true },
   );
   if (!rule) throw httpError("Automation rule not found", 404);
+  await recordAudit({
+    actor: req.user,
+    action: req.body.enabled ? "automation_rule.enabled" : "automation_rule.disabled",
+    resourceType: "automation_rule",
+    resourceId: rule._id,
+    before,
+    after: ruleAuditSnapshot(rule),
+  });
   return sendSuccess(res, { rule });
 }
 

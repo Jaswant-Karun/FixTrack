@@ -10,6 +10,7 @@ const { Problem } = require("../models/Problem");
 const User = require("../models/User");
 const { getAgentTeamIds } = require("../services/teamService");
 const { sendSuccess } = require("../utils/responses");
+const { recordAudit } = require("../services/auditLogService");
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const userId = (user) => user._id.toString();
@@ -284,6 +285,7 @@ async function decideChange(req, res) {
   if (change.status !== "Under Review" || change.approvalStatus !== "Pending") {
     throw httpError("Only changes under review can be approved or rejected", 409);
   }
+  const before = { status: change.status, approvalStatus: change.approvalStatus };
   change.approvalNotes = req.body.note || "";
   if (req.body.decision === "Approved") {
     change.approvalStatus = "Approved";
@@ -298,6 +300,14 @@ async function decideChange(req, res) {
     change.rejectedAt = new Date();
   }
   await change.save();
+  await recordAudit({
+    actor: req.user,
+    action: `change_request.${req.body.decision.toLowerCase()}`,
+    resourceType: "change_request",
+    resourceId: change._id,
+    before,
+    after: { status: change.status, approvalStatus: change.approvalStatus },
+  });
   await recordChangeActivity(
     change._id,
     req.user._id,

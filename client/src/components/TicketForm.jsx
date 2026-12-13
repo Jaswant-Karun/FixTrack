@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Field, PriorityBadge, SeverityBadge } from "./ui";
 import KnowledgeSuggestions from "./KnowledgeSuggestions";
+import DuplicateSuggestions from "./DuplicateSuggestions";
 import api, { getErrorMessage } from "../services/api";
 
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
@@ -21,6 +22,7 @@ export default function TicketForm({
   allowPriority = false,
   allowAssessment = false,
   enableAssetSelection = false,
+  showDuplicateSuggestions = false,
   onSubmit,
   submitting = false,
   submitLabel = "Save changes",
@@ -33,6 +35,10 @@ export default function TicketForm({
   const [assets, setAssets] = useState([]);
   const [assetId, setAssetId] = useState(initial.asset?._id || "");
   const [assetLoadError, setAssetLoadError] = useState("");
+  const [duplicateMatches, setDuplicateMatches] = useState([]);
+  const [duplicateLoading, setDuplicateLoading] = useState(false);
+  const [duplicateError, setDuplicateError] = useState("");
+  const [duplicateChecked, setDuplicateChecked] = useState(false);
   const derivedPriority = IMPACT_URGENCY_MATRIX[impact]?.[urgency] || "Medium";
   const derivedSeverity = PRIORITY_TO_SEVERITY[derivedPriority] || "SEV-3";
 
@@ -44,6 +50,48 @@ export default function TicketForm({
       .catch((error) => { if (active) setAssetLoadError(getErrorMessage(error)); });
     return () => { active = false; };
   }, [enableAssetSelection]);
+
+  useEffect(() => {
+    if (!showDuplicateSuggestions) return undefined;
+    if (title.trim().length < 4 || description.trim().length < 10) {
+      setDuplicateMatches([]);
+      setDuplicateError("");
+      setDuplicateLoading(false);
+      setDuplicateChecked(false);
+      return undefined;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setDuplicateLoading(true);
+      setDuplicateError("");
+      try {
+        const { data } = await api.post("/tickets/duplicates/check", {
+          title,
+          description,
+          category,
+          ...(assetId ? { assetId } : {}),
+        });
+        if (active) {
+          setDuplicateMatches((data.data.matches || []).map((match) => ({
+            ...match,
+            candidateTicket: match.ticket,
+            status: "suggested",
+          })));
+          setDuplicateChecked(true);
+        }
+      } catch (error) {
+        if (active) setDuplicateError(getErrorMessage(error));
+      } finally {
+        if (active) setDuplicateLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [showDuplicateSuggestions, title, description, category, assetId]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -108,6 +156,13 @@ export default function TicketForm({
         </div>
       )}
       <KnowledgeSuggestions category={category} search={`${title} ${description}`} />
+      {showDuplicateSuggestions && (duplicateChecked || duplicateLoading || duplicateError) && (
+        <DuplicateSuggestions
+          suggestions={duplicateMatches}
+          loading={duplicateLoading}
+          error={duplicateError}
+        />
+      )}
       {allowAssessment && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
           <span>Calculated classification from Impact × Urgency assessment</span>

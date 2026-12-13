@@ -223,7 +223,13 @@ export function CreateIncidentPage() {
         description="Assess impact and urgency so support teams can classify severity and respond promptly."
       />
       <Card className="max-w-3xl p-5 sm:p-7">
-        <TicketForm allowAssessment onSubmit={submit} submitting={submitting} submitLabel="Submit incident" />
+        <TicketForm
+          allowAssessment
+          showDuplicateSuggestions
+          onSubmit={submit}
+          submitting={submitting}
+          submitLabel="Submit incident"
+        />
       </Card>
     </>
   );
