@@ -1,5 +1,5 @@
 const express = require("express");
-const { body } = require("express-validator");
+const { body, param } = require("express-validator");
 const ticketController = require("../controllers/ticketController");
 const catalogController = require("../controllers/catalogController");
 const feedbackController = require("../controllers/feedbackController");

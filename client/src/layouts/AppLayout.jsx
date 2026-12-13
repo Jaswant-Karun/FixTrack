@@ -4,7 +4,6 @@ import {
   Activity,
   AlertOctagon,
   BarChart3,
-  ClipboardClock,
   Bell,
   BookOpen,
   Bug,
@@ -129,7 +128,7 @@ export default function AppLayout() {
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
         { to: "/admin/feedback", label: "Customer feedback", icon: Star },
         { to: "/admin/reports", label: "Advanced reports", icon: BarChart3 },
-        { to: "/admin/audit-logs", label: "Audit log", icon: ClipboardClock },
+        { to: "/admin/audit-logs", label: "Audit log", icon: Activity },
         { to: "/admin/profile", label: "My profile", icon: Settings },
       ]
     : isAgent
