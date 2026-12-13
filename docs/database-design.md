@@ -20,6 +20,9 @@ Ticket (1) ──< triggers (ticket) ────── (N) AutomationExecution
 User (1) ────< authors (author) ─────── (N) KnowledgeArticle
 KnowledgeArticle (1) ──< receives ───── (N) ArticleFeedback
 User (1) ────< submits ───────────────── (N) ArticleFeedback
+User (1) ────< is assigned (assignedUser) (N) Asset
+Asset (1) ────< records events ───────── (N) AssetHistory
+Asset (1) ────< is linked to ─────────── (N) Ticket
 ```
 
 - A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
@@ -28,6 +31,7 @@ User (1) ────< submits ────────────────�
 - A **Notification** belongs to one recipient (`recipient`) and optionally links to a ticket; unique event keys make repeated event processing idempotent.
 - An **AutomationRule** defines allowlisted triggers, equality conditions, and fixed actions. **AutomationExecution** stores the rule/ticket, unique source-event key, condition results, action results, status, and failure details.
 - A **KnowledgeArticle** is written by a support user and is publicly readable only while published. **ArticleFeedback** stores one changeable helpful/not-helpful rating per authenticated user and article.
+- An **Asset** may be assigned to one account and linked to many support **Tickets**. Each creation, edit, assignment, unassignment, or maintenance entry is recorded as an **AssetHistory** event.
 
 ## Schemas & Constraints
 
@@ -55,6 +59,7 @@ User (1) ────< submits ────────────────�
 | `createdBy` | ObjectId | `ref: "User"`, `required`, `index: true` | Derived from `req.user._id` |
 | `assignedTo` | ObjectId | `ref: "User"`, `default: null`, `index: true` | Assigned `AGENT` or `ADMIN` user |
 | `team` | ObjectId | `ref: "Team"`, `default: null`, `index: true` | Optional support team; assigned staff must be a team member |
+| `asset` | ObjectId | `ref: "Asset"`, nullable, indexed | Optional related equipment; end users may link only assets assigned to them |
 | `followers` | `[ObjectId]` | `ref: "User"`, `default: []`, `select: false` | Authorized ticket readers following collaboration updates; identities are not included in ticket responses |
 | `resolutionDetails` | String | `trim`, `maxlength: 3000`, `default: ""` | Required when resolving |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
@@ -163,6 +168,33 @@ User (1) ────< submits ────────────────�
 - **Index**: unique `{ article: 1, user: 1 }` ensures a user's rating updates instead of duplicating.
 
 - **Indexes**: unique sparse `eventKey`; `{ recipient: 1, isRead: 1, createdAt: -1 }` and `{ recipient: 1, type: 1, createdAt: -1 }` for scoped feeds and filters.
+
+### 11. `Asset` (`server/models/Asset.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `assetTag` | String | Required, unique, trimmed, uppercase, indexed | Organization inventory identifier |
+| `name`, `category` | String | Required, trimmed, length-limited | Human-readable asset name and category |
+| `assetType` | String | Required enum | Laptop, Desktop, Monitor, Printer, Network device, Software license, or Other |
+| `serialNumber`, `manufacturer`, `model` | String | Optional, length-limited | Manufacturer identification |
+| `purchaseDate`, `warrantyExpiration` | Date | Nullable, warranty indexed | Purchase and warranty dates |
+| `assignedUser` | ObjectId | `ref: "User"`, nullable, indexed | Only an existing account may be assigned |
+| `status` | String | Available, Assigned, In Maintenance, Retired, or Lost | Assignment/status consistency is enforced in controller operations |
+| `createdBy`, `updatedBy` | ObjectId | `ref: "User"`, required | Staff record authorship |
+
+- **Indexes**: unique `assetTag`; `{ status: 1, assetType: 1, updatedAt: -1 }`; `{ assignedUser: 1, status: 1 }`.
+- **Access**: `AGENT` and `ADMIN` manage inventory. A `USER` may view only assets assigned to them or linked to their own ticket. No asset records are seeded.
+
+### 12. `AssetHistory` (`server/models/AssetHistory.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `asset` | ObjectId | `ref: "Asset"`, required, indexed | Parent asset |
+| `actor` | ObjectId | `ref: "User"`, required | Authenticated staff member |
+| `action` | String | created, updated, assigned, unassigned, or maintenance_logged | Immutable inventory event |
+| `details`, `changes` | String / Array | Length-limited | Maintenance notes or field-level before/after values |
+| `maintenanceType`, `maintenanceDate` | String / Date | Optional | Maintenance event detail |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | History ordering |
+
+- **Index**: `{ asset: 1, createdAt: -1 }` supports asset audit timelines.
 
 ## Duplicate Key & Validation Error Handling
 

@@ -227,7 +227,7 @@ export function AssetInventoryPage() {
           {assets.map((asset) => <AssetCard key={asset._id} asset={asset} canManage={canManage} onEdit={setEditorAsset} />)}
         </div>
       ) : (
-        <Card><EmptyState title={filters.search || filters.status || filters.assetType ? "No matching assets" : "No assets recorded"} description={filters.search || filters.status || filters.assetType ? "Try changing the search or filters." : canManage ? "Assets appear here after your team creates inventory records. No sample inventory is added." : "No assets are currently assigned to your account."} /></Card>
+        <Card><EmptyState title={filters.search || filters.status || filters.assetType || filters.assignedUser ? "No matching assets" : "No assets recorded"} description={filters.search || filters.status || filters.assetType || filters.assignedUser ? "Try changing the search or filters." : canManage ? "Assets appear here after your team creates inventory records. No sample inventory is added." : "No assets are currently assigned to your account."} /></Card>
       )}
       <div className="mt-5 flex items-center justify-between">
         <p className="text-xs text-slate-500">Page {meta.page || 1} of {Math.max(1, meta.pages || 1)}</p>

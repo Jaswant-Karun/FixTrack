@@ -1,8 +1,8 @@
-const mongoose = require("mongoose");
-const { Asset, assetStatuses } = require("../models/Asset");
+const { Asset } = require("../models/Asset");
 const AssetHistory = require("../models/AssetHistory");
 const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
+const { getAgentTeamIds } = require("../services/teamService");
 const { sendSuccess } = require("../utils/responses");
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
@@ -123,6 +123,14 @@ async function getAsset(req, res) {
   const asset = await loadAsset(req.params.id, req.user);
   const ticketFilter = { asset: asset._id };
   if (req.user.role === "USER") ticketFilter.createdBy = req.user._id;
+  if (req.user.role === "AGENT") {
+    const teamIds = await getAgentTeamIds(req.user._id);
+    ticketFilter.$or = [
+      { createdBy: req.user._id },
+      { assignedTo: req.user._id },
+      ...(teamIds.length ? [{ team: { $in: teamIds } }] : []),
+    ];
+  }
   const tickets = await Ticket.find(ticketFilter)
     .select("ticketNumber title status priority createdAt")
     .sort({ createdAt: -1 })
