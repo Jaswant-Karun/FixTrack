@@ -11,13 +11,13 @@ function ArticleCard({ article }) {
     <Link to={`/knowledge/articles/${article.slug}`} className="group block rounded-xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card">
       <div className="flex items-center justify-between gap-3">
         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{article.category}</span>
-        <span className="text-xs text-slate-400">{formatDate(article.publishedAt || article.updatedAt)}</span>
+        <span className="text-xs text-white">{formatDate(article.publishedAt || article.updatedAt)}</span>
       </div>
-      <h2 className="mt-4 text-lg font-semibold text-cloud group-hover:text-brand-700">{article.title}</h2>
-      <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-600">{article.summary}</p>
+      <h2 className="mt-4 text-lg font-semibold text-white group-hover:text-brand-700">{article.title}</h2>
+      <p className="mt-2 line-clamp-3 text-sm leading-6 text-white">{article.summary}</p>
       {article.tags?.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
-          {article.tags.slice(0, 4).map((tag) => <span key={tag} className="rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-600">{tag}</span>)}
+          {article.tags.slice(0, 4).map((tag) => <span key={tag} className="rounded-md bg-slate-100 px-2 py-1 text-[11px] text-white">{tag}</span>)}
         </div>
       )}
     </Link>
@@ -66,7 +66,8 @@ export function KnowledgeBasePage() {
         eyebrow="Self-service support"
         title="Knowledge base"
         description="Find clear answers and practical guides from the support team."
-        titleClassName="text-cloud"
+        titleClassName="text-white"
+        descriptionClassName="text-white"
       />
       <Card className="mb-6 bg-gradient-to-br from-white to-blue-50/70 p-5 sm:p-7">
         <form onSubmit={submitSearch} className="flex flex-col gap-3 sm:flex-row">
@@ -98,7 +99,8 @@ export function KnowledgeBasePage() {
               : canManageArticles
                 ? "Create and publish a support guide to make it available here."
                 : "This knowledge base is public. Support guides will appear here once the support team publishes them."}
-            titleClassName="text-cloud"
+            titleClassName="text-white"
+            descriptionClassName="text-white"
             action={!hasFilters && canManageArticles ? (
               <Link
                 to={managementPath}
@@ -111,7 +113,7 @@ export function KnowledgeBasePage() {
         </Card>
       )}
       <div className="mt-5 flex items-center justify-between">
-        <p className="text-xs text-slate-500">{meta.total} {meta.total === 1 ? "article" : "articles"}</p>
+        <p className="text-xs text-white">{meta.total} {meta.total === 1 ? "article" : "articles"}</p>
         <div className="flex gap-2">
           <Button variant="secondary" disabled={loading || meta.page <= 1} onClick={() => load(meta.page - 1)}><ArrowLeft className="h-4 w-4" /> Previous</Button>
           <Button variant="secondary" disabled={loading || meta.page >= meta.pages} onClick={() => load(meta.page + 1)}>Next <ArrowRight className="h-4 w-4" /></Button>
@@ -173,26 +175,26 @@ export function KnowledgeArticlePage() {
 
   return (
     <>
-      <Link to="/knowledge" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-brand-700"><ArrowLeft className="h-4 w-4" /> Knowledge base</Link>
+      <Link to="/knowledge" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-white hover:text-brand-700"><ArrowLeft className="h-4 w-4" /> Knowledge base</Link>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <article className="min-w-0">
           <Card className="p-5 sm:p-8">
             <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{article.category}</span>
-            <h1 className="mt-4 break-words text-3xl font-semibold tracking-tight text-cloud">{article.title}</h1>
-            <p className="mt-3 text-base leading-7 text-slate-600">{article.summary}</p>
-            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 pb-5 text-xs text-slate-500">
+            <h1 className="mt-4 break-words text-3xl font-semibold tracking-tight text-white">{article.title}</h1>
+            <p className="mt-3 text-base leading-7 text-white">{article.summary}</p>
+            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 pb-5 text-xs text-white">
               <span>{article.author?.name ? `By ${article.author.name}` : "Support team"}</span>
               <span aria-hidden="true">·</span>
               <time dateTime={article.publishedAt || article.updatedAt}>{formatDate(article.publishedAt || article.updatedAt)}</time>
             </div>
-            <div className="prose prose-slate mt-6 max-w-none whitespace-pre-wrap break-words text-sm leading-7">{article.content}</div>
-            {article.tags?.length > 0 && <div className="mt-7 flex flex-wrap gap-2">{article.tags.map((tag) => <span key={tag} className="rounded-md bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{tag}</span>)}</div>}
+            <div className="prose prose-slate mt-6 max-w-none whitespace-pre-wrap break-words text-sm leading-7 text-white">{article.content}</div>
+            {article.tags?.length > 0 && <div className="mt-7 flex flex-wrap gap-2">{article.tags.map((tag) => <span key={tag} className="rounded-md bg-slate-100 px-2.5 py-1 text-xs text-white">{tag}</span>)}</div>}
           </Card>
           <Card className="mt-5 p-5">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               <div>
-                <h2 className="font-semibold text-cloud">Was this article helpful?</h2>
-                <p className="mt-1 text-xs text-slate-500">{feedback.helpful} found this helpful · {feedback.notHelpful} did not</p>
+                <h2 className="font-semibold text-white">Was this article helpful?</h2>
+                <p className="mt-1 text-xs text-white">{feedback.helpful} found this helpful · {feedback.notHelpful} did not</p>
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" disabled={voting || !user} onClick={() => vote(true)}><ThumbsUp className="h-4 w-4" /> Yes</Button>
@@ -200,17 +202,17 @@ export function KnowledgeArticlePage() {
               </div>
             </div>
             {voted && <p className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Your feedback has been recorded.</p>}
-            {!user && <p className="mt-2 text-xs text-slate-500">Sign in to leave feedback.</p>}
+            {!user && <p className="mt-2 text-xs text-white">Sign in to leave feedback.</p>}
           </Card>
         </article>
         <aside className="space-y-4">
           <Card className="p-5">
-            <h2 className="font-semibold text-cloud">Related articles</h2>
+            <h2 className="font-semibold text-white">Related articles</h2>
             {related.length ? (
               <ul className="mt-3 divide-y divide-slate-100">
-                {related.map((item) => <li key={item._id}><Link to={`/knowledge/articles/${item.slug}`} className="block py-3 text-sm font-medium text-brand-700 hover:text-brand-900">{item.title}<span className="mt-1 block text-xs font-normal text-slate-500">{item.category}</span></Link></li>)}
+                {related.map((item) => <li key={item._id}><Link to={`/knowledge/articles/${item.slug}`} className="block py-3 text-sm font-medium text-brand-700 hover:text-brand-900">{item.title}<span className="mt-1 block text-xs font-normal text-white">{item.category}</span></Link></li>)}
               </ul>
-            ) : <p className="mt-3 text-sm text-slate-500">No related articles yet.</p>}
+            ) : <p className="mt-3 text-sm text-white">No related articles yet.</p>}
             <Link to="/knowledge" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">Browse all articles <ArrowRight className="h-3.5 w-3.5" /></Link>
           </Card>
         </aside>
@@ -296,16 +298,17 @@ export function KnowledgeManagementPage() {
         title="Knowledge management"
         description={isAdmin ? "Create, review, and publish help articles for your users." : "Write and maintain support articles."}
         action={<Button onClick={newDraft}><Plus className="h-4 w-4" /> New article</Button>}
-        titleClassName="text-cloud"
+        titleClassName="text-white"
+        descriptionClassName="text-white"
       />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(18rem,0.7fr)_minmax(0,1.3fr)]">
         <Card className="p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-cloud">Articles</h2>
-            <span className="text-xs text-slate-500">{articles.length}</span>
+            <h2 className="font-semibold text-white">Articles</h2>
+            <span className="text-xs text-white">{articles.length}</span>
           </div>
-          {loading ? <p className="py-8 text-center text-sm text-slate-500">Loading articles…</p> : articles.length ? (
+          {loading ? <p className="py-8 text-center text-sm text-white">Loading articles…</p> : articles.length ? (
             <ul className="mt-3 divide-y divide-slate-100">
               {articles.map((article) => (
                 <li key={article._id}>
@@ -313,7 +316,7 @@ export function KnowledgeManagementPage() {
                     <span className="flex items-start justify-between gap-2">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-cloud">{article.title}</span>
-                        <span className="mt-1 block text-xs text-slate-500">{article.category} · {formatDate(article.updatedAt)}</span>
+                        <span className="mt-1 block text-xs text-white">{article.category} · {formatDate(article.updatedAt)}</span>
                       </span>
                       <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${article.status === "Published" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{article.status}</span>
                     </span>
@@ -321,14 +324,14 @@ export function KnowledgeManagementPage() {
                 </li>
               ))}
             </ul>
-          ) : <EmptyState title="No articles yet" description="Create a draft to start building your knowledge base." titleClassName="text-cloud" action={<Button variant="secondary" onClick={newDraft}>Create draft</Button>} />}
+          ) : <EmptyState title="No articles yet" description="Create a draft to start building your knowledge base." titleClassName="text-white" descriptionClassName="text-white" action={<Button variant="secondary" onClick={newDraft}>Create draft</Button>} />}
           <Link to="/knowledge" className="mt-4 inline-flex items-center gap-2 border-t border-slate-100 pt-4 text-xs font-semibold text-brand-700 hover:underline"><BookOpen className="h-4 w-4" /> View public knowledge base</Link>
         </Card>
         <Card className="p-5 sm:p-7">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{editingId ? "Editing article" : "New article"}</p>
-              <h2 className="mt-1 text-lg font-semibold text-cloud">{form.title || "Untitled article"}</h2>
+              <h2 className="mt-1 text-lg font-semibold text-white">{form.title || "Untitled article"}</h2>
             </div>
             {editingId && form.status === "Published" && <Link to={`/knowledge/articles/${form.slug}`} className="text-xs font-semibold text-brand-700 hover:underline">View published</Link>}
           </div>
@@ -345,7 +348,7 @@ export function KnowledgeManagementPage() {
                 <option value="Draft">Draft</option>
                 <option value="Published">Published</option>
               </Field>
-              {editingId && <p className="flex items-end gap-2 pb-2 text-xs text-slate-500"><Pencil className="h-4 w-4" /> Article changes are saved immediately.</p>}
+              {editingId && <p className="flex items-end gap-2 pb-2 text-xs text-white"><Pencil className="h-4 w-4" /> Article changes are saved immediately.</p>}
             </div>
             <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
               <Button type="submit" loading={saving} disabled={saving}>{form.status === "Published" ? "Publish article" : "Save draft"}</Button>
