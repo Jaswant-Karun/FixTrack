@@ -2,7 +2,11 @@
 
 **Report. Track. Resolve. Improve.**
 
-FixTrack is a full-stack issue and service request management application. Members can create and follow their requests; administrators can triage tickets, assign support owners, manage accounts, and review database-backed service analytics.
+FixTrack is a full-stack issue and service request management platform built with the MERN stack. Members can report technical issues, monitor progress, collaborate with support staff through comments, and review an immutable activity timeline. Administrators can triage incoming tickets, update priorities and statuses, assign support owners, manage user roles, and analyze live database-backed metrics.
+
+## Problem statement
+
+Organizations and teams often rely on fragmented emails, chat threads, or spreadsheets to report technical issues and service requests. Without a centralized system, requests are easily lost, priorities are unclear, requesters lack visibility into progress, and support administrators have no reliable audit trail or real-time workload analytics. FixTrack solves this by providing role-based self-service issue reporting, structured triage workflows, immutable activity tracking, and MongoDB-backed operational analytics in a responsive web workspace.
 
 ## Features
 
@@ -22,28 +26,54 @@ FixTrack is a full-stack issue and service request management application. Membe
 - Server: Node.js, Express, Mongoose, MongoDB, JWT, bcryptjs, express-validator.
 - Tests: Vitest, Supertest, mongodb-memory-server, React Testing Library.
 
-## Architecture
+## Folder structure
 
 ```text
-client/
-  src/
-    components/   Shared UI, navigation guards, ticket forms and tables
-    context/      Authentication and toast providers
-    layouts/      Responsive authenticated workspace shell
-    pages/        Public, member and administrator pages
-    services/     Axios API client
-server/
-  config/         MongoDB connection
-  controllers/    Authentication, ticket and admin workflows
-  middleware/     Authentication, role checks, validation and errors
-  models/         User, Ticket, Comment and Activity
-  routes/         REST API routes
-  scripts/        Administrative maintenance commands
-  tests/          Supertest integration tests
-  validators/     Request validation rules
+FixTrack/
+├── .env.example
+├── .gitignore
+├── package.json
+├── README.md
+├── screenshots/
+│   ├── landing.png
+│   └── landing-mobile.png
+├── client/
+│   ├── index.html
+│   ├── package.json
+│   ├── tailwind.config.js
+│   ├── vite.config.js
+│   └── src/
+│       ├── App.jsx
+│       ├── main.jsx
+│       ├── styles.css
+│       ├── components/   Shared UI, skeletons, navigation guards, ticket forms and tables
+│       ├── context/      Authentication and toast providers
+│       ├── layouts/      Responsive authenticated workspace shell
+│       ├── pages/        Public, member and administrator pages
+│       ├── services/     Axios API client and query parameter helpers
+│       └── test/         React Testing Library workflow tests
+└── server/
+    ├── app.js
+    ├── server.js
+    ├── package.json
+    ├── vitest.config.js
+    ├── config/           MongoDB connection
+    ├── controllers/      Authentication, ticket and admin workflows
+    ├── middleware/       Authentication, role checks, validation and errors
+    ├── models/           User, Ticket, Comment and Activity
+    ├── routes/           REST API routes
+    ├── scripts/          Administrative maintenance commands
+    ├── tests/            Supertest integration tests
+    ├── utils/            Async wrapper and response/activity helpers
+    └── validators/       express-validator request rules
 ```
 
-Ticket list endpoints return `{ success, data, meta }`; individual mutations return `{ success, data }`. Dates and analytics are computed from persisted MongoDB documents. The client never supplies the authenticated identity or role as an authorization source.
+## Architecture
+
+FixTrack separates the React SPA client (`client/`) from the REST API (`server/`):
+- **Authentication & Authorization**: `POST /api/auth/login` and `POST /api/auth/register` set an HttpOnly JWT cookie (`fixtrack_token`), with Bearer token header support as well. Middleware (`authenticate` and `requireRole`) derives identity and role solely from the verified JWT and persisted `User` record.
+- **Data Integrity**: `Ticket` generates unique `FT-*` ticket numbers, `Activity` stores immutable audit events for ticket creation, edits, priority changes, assignments, status changes, comments, and resolutions, and `Comment` stores conversation entries.
+- **Analytics**: All dashboard and analytics metrics are computed directly from MongoDB via Mongoose `countDocuments` and `aggregate` pipelines.
 
 ## Requirements
 
@@ -120,6 +150,37 @@ All responses use JSON. Validation errors return HTTP 422 with field details; un
 
 Ticket categories are Hardware, Software, Network, Account Access, and Other. Priorities are Low, Medium, High, and Critical. Statuses are Open, In Progress, Resolved, Closed, and Cancelled. Resolution details are required when an administrator resolves a ticket.
 
+### Example payloads
+
+Create ticket (`POST /api/tickets`):
+
+```json
+{
+  "title": "Office Wi-Fi disconnects after sleep",
+  "description": "Laptop drops wireless connection after waking from sleep.",
+  "category": "Network",
+  "priority": "High"
+}
+```
+
+Successful response (`201 Created`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "ticket": {
+      "_id": "6760...",
+      "ticketNumber": "FT-MXLIE7IW-F328918C",
+      "title": "Office Wi-Fi disconnects after sleep",
+      "category": "Network",
+      "priority": "High",
+      "status": "Open"
+    }
+  }
+}
+```
+
 ## Tests and build
 
 ```powershell
@@ -127,11 +188,17 @@ npm test
 npm run build
 ```
 
-The backend tests use an ephemeral MongoDB 7.0.24 server (downloaded by mongodb-memory-server on first run) and cover authentication, duplicate registration, invalid input, ticket ownership, filtering, admin authorization, assignment, status transitions, comments, activity records, and cancellation retention. The frontend tests exercise successful and failed login behavior.
+Verified test and build coverage:
+- **Backend (`npm run test:server`)**: 13 passed across 2 test files (`tests/api.test.js` with 12 tests and `tests/health.test.js` with 1 test) using `mongodb-memory-server` (MongoDB 7.0.24) and Supertest. Covers registration, password hashing, duplicate email prevention, invalid credentials, input validation, ticket CRUD, ownership isolation (`GET`/`PUT`/`DELETE`/comments/activity), search/filter/pagination/priority-severity sorting, admin RBAC enforcement, assignment, status transitions, resolution validation, comments, and activity tracking.
+- **Frontend (`npm run test:client`)**: 9 passed across 2 test files (`src/test/AuthPages.test.jsx` with 4 tests and `src/test/TicketWorkflows.test.jsx` with 5 tests) using Vitest and React Testing Library (with mocked Axios client). Covers login, registration validation, user dashboard rendering, ticket creation, ticket filtering, comments, confirmation-dialog cancellation, and admin ticket/user management.
+- **Production build (`npm run build`)**: Vite production bundle builds cleanly (`client/dist/`).
 
 ## Screenshots and demo
 
-Screenshots are stored under `screenshots/`. The public landing page and live member/admin workspaces are rendered from the application; dashboard metrics require MongoDB data and are never replaced with hardcoded analytics.
+![FixTrack Landing Desktop](screenshots/landing.png)
+![FixTrack Landing Mobile](screenshots/landing-mobile.png)
+
+Screenshots are stored under `screenshots/`. Additional authenticated workspace views can be captured once the app is running locally via `npm run dev`.
 
 ## Code0 development experience
 

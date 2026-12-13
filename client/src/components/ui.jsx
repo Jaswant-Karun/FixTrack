@@ -1,4 +1,4 @@
-import { LoaderCircle, Search } from "lucide-react";
+import { LoaderCircle, Search, X } from "lucide-react";
 
 export function Button({ children, variant = "primary", className = "", type = "button", loading = false, ...props }) {
   const styles = {
@@ -195,18 +195,49 @@ export function ErrorState({ message, onRetry }) {
   );
 }
 
-export function ConfirmDialog({ title, description, confirmLabel = "Confirm", onConfirm, onCancel, loading = false }) {
+export function Modal({ title, onClose, children, maxWidth = "max-w-md", disableClose = false }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" role="presentation">
-      <section role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
-        <h2 id="confirm-title" className="text-lg font-semibold text-navy-950">{title}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="secondary" onClick={onCancel} disabled={loading}>Keep it</Button>
-          <Button variant="danger" onClick={onConfirm} loading={loading} disabled={loading}>{confirmLabel}</Button>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+      role="presentation"
+      onClick={() => { if (!disableClose && onClose) onClose(); }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        onClick={(event) => event.stopPropagation()}
+        className={`w-full ${maxWidth} rounded-xl bg-white p-6 shadow-2xl`}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="modal-title" className="text-lg font-semibold text-navy-950">{title}</h2>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={disableClose}
+              aria-label="Close modal"
+              className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
+        <div className="mt-2">{children}</div>
       </section>
     </div>
+  );
+}
+
+export function ConfirmDialog({ title, description, confirmLabel = "Confirm", onConfirm, onCancel, loading = false }) {
+  return (
+    <Modal title={title} onClose={onCancel} disableClose={loading}>
+      <p className="text-sm leading-6 text-slate-500">{description}</p>
+      <div className="mt-6 flex justify-end gap-3">
+        <Button variant="secondary" onClick={onCancel} disabled={loading}>Keep it</Button>
+        <Button variant="danger" onClick={onConfirm} loading={loading} disabled={loading}>{confirmLabel}</Button>
+      </div>
+    </Modal>
   );
 }
 

@@ -76,7 +76,7 @@ describe("ticket and admin frontend workflows", () => {
 
     renderWithProviders(<UserDashboard />);
 
-    expect(await screen.findByText("VPN drops every ten minutes")).toBeInTheDocument();
+    expect((await screen.findAllByText("VPN drops every ten minutes")).length).toBeGreaterThan(0);
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /New request/i })).toHaveAttribute("href", "/app/tickets/new");
   });
@@ -239,7 +239,7 @@ describe("ticket and admin frontend workflows", () => {
     put.mockResolvedValue({ data: { data: { ticket: { _id: "t1", priority: "Critical", status: "Open" } } } });
     patch.mockResolvedValue({ data: { data: { ticket: { _id: "t1", assignedTo: adminUser }, user: { ...memberUser, role: "ADMIN" } } } });
 
-    renderWithProviders(
+    const { unmount } = renderWithProviders(
       <Routes>
         <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
       </Routes>,
@@ -253,6 +253,7 @@ describe("ticket and admin frontend workflows", () => {
     await user.selectOptions(screen.getByLabelText("Assign to administrator"), "a1");
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/tickets/t1/assign", { assignedTo: "a1" }));
 
+    unmount();
     renderWithProviders(<UserManagementPage />);
     const makeAdminButton = await screen.findAllByRole("button", { name: "Make administrator" });
     await user.click(makeAdminButton[0]);

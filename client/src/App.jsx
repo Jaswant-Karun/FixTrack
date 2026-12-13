@@ -7,6 +7,7 @@ import { RequireAuth, RequireRole } from "./components/ProtectedRoutes";
 import { LoadingState } from "./components/ui";
 
 const LandingPage = lazy(() => import("./pages/LandingPage"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const LoginPage = lazy(() => import("./pages/AuthPages").then((module) => ({ default: module.LoginPage })));
 const RegisterPage = lazy(() => import("./pages/AuthPages").then((module) => ({ default: module.RegisterPage })));
 const UserDashboard = lazy(() => import("./pages/DashboardPages").then((module) => ({ default: module.UserDashboard })));
@@ -50,7 +51,7 @@ function AppRoutes() {
           </Route>
         </Route>
       </Route>
-      <Route path="*" element={<HomeRedirect />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
