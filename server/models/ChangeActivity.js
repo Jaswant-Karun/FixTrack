@@ -4,6 +4,7 @@ const changeActivitySchema = new mongoose.Schema(
   {
     change: { type: mongoose.Schema.Types.ObjectId, ref: "ChangeRequest", required: true, index: true },
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    relatedIncident: { type: mongoose.Schema.Types.ObjectId, ref: "Ticket", default: null },
     action: {
       type: String,
       enum: [

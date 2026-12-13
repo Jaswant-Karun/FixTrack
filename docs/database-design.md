@@ -1,6 +1,6 @@
 # FixTrack Database Design
 
-FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, `activities`, `assets`, and `assethistories` collections.
+FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, `activities`, `assets`, `assethistories`, `problems`, `problemactivities`, `changerequests`, and `changeactivities` collections.
 
 ## Entity Relationships
 
@@ -258,6 +258,7 @@ User (1) ────< performs (actor) ──────── (N) ChangeActiv
 | --- | --- | --- | --- |
 | `change` | ObjectId | `ref: "ChangeRequest"`, required, indexed | Parent change record |
 | `actor` | ObjectId | `ref: "User"`, nullable | Authenticated staff member who performed the action |
+| `relatedIncident` | ObjectId | `ref: "Ticket"`, nullable | Allows incident-link audit entries to be visibility-filtered for agents |
 | `action`, `summary` | String | Required, enumerated / length-limited | Submission, review, decision, schedule, implementation, outcome, or link event |
 | `details`, `previousValue`, `newValue` | String | Optional, length-limited | Review/decision/outcome notes and before/after values |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Chronological audit ordering |

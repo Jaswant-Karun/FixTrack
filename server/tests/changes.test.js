@@ -176,6 +176,15 @@ describe("Change management", () => {
       .set("Cookie", agentCookie)
       .send({ incidentId: privateIncident._id.toString() });
     expect(privateLink.status).toBe(422);
+    const adminPrivateLink = await request(app)
+      .post(`/api/changes/${changeId}/incidents`)
+      .set("Cookie", adminCookie)
+      .send({ incidentId: privateIncident._id.toString() });
+    expect(adminPrivateLink.status).toBe(201);
+    const scopedDetail = await request(app).get(`/api/changes/${changeId}`).set("Cookie", agentCookie);
+    expect(scopedDetail.body.data.change.linkedIncidents.map((item) => item._id)).toContain(incident._id.toString());
+    expect(scopedDetail.body.data.change.linkedIncidents.map((item) => item._id)).not.toContain(privateIncident._id.toString());
+    expect(scopedDetail.body.data.activity.filter((item) => item.action === "incident_linked")).toHaveLength(1);
 
     const linkedProblem = await request(app)
       .post(`/api/changes/${changeId}/problems`)
@@ -253,7 +262,7 @@ describe("Change management", () => {
     expect(reviewedOutcome.body.data.change.status).toBe("Successful");
 
     const detail = await request(app).get(`/api/changes/${changeId}`).set("Cookie", adminCookie);
-    expect(detail.body.data.change.linkedIncidents).toHaveLength(1);
+    expect(detail.body.data.change.linkedIncidents).toHaveLength(2);
     expect(detail.body.data.change.linkedProblems).toHaveLength(1);
     expect(detail.body.data.activity.map((item) => item.action)).toEqual(
       expect.arrayContaining([

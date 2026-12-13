@@ -62,8 +62,8 @@ async function incidentAccessFilter(user) {
   };
 }
 
-function recordChangeActivity(change, actor, action, summary, details = "", previousValue = "", newValue = "") {
-  return ChangeActivity.create({ change, actor, action, summary, details, previousValue, newValue });
+function recordChangeActivity(change, actor, action, summary, details = "", previousValue = "", newValue = "", references = {}) {
+  return ChangeActivity.create({ change, actor, action, summary, details, previousValue, newValue, ...references });
 }
 
 function assertEditable(change) {
@@ -80,7 +80,7 @@ function assertIsNotRequester(change, user, action) {
 
 async function loadChange(id, user) {
   const accessFilter = await incidentAccessFilter(user);
-  const [change, activity] = await Promise.all([
+  const [change, activityRows] = await Promise.all([
     ChangeRequest.findById(id)
       .populate("requestedBy", "name email role")
       .populate("owner", "name email role")
@@ -93,10 +93,14 @@ async function loadChange(id, user) {
       .populate({ path: "linkedProblems", select: problemProjection }),
     ChangeActivity.find({ change: id })
       .populate("actor", "name email role")
+      .populate({ path: "relatedIncident", select: "ticketNumber", match: accessFilter })
       .sort({ createdAt: -1 })
       .limit(150),
   ]);
   if (!change) throw httpError("Change request not found", 404);
+  const activity = user.role === "ADMIN"
+    ? activityRows
+    : activityRows.filter((entry) => !entry.action.startsWith("incident_") || entry.relatedIncident);
   return { change, activity };
 }
 
@@ -444,7 +448,16 @@ async function linkIncident(req, res) {
   }
   change.linkedIncidents.push(incident._id);
   await change.save();
-  await recordChangeActivity(change._id, req.user._id, "incident_linked", `Linked incident ${incident.ticketNumber}`, "", "", incident.ticketNumber);
+  await recordChangeActivity(
+    change._id,
+    req.user._id,
+    "incident_linked",
+    `Linked incident ${incident.ticketNumber}`,
+    "",
+    "",
+    incident.ticketNumber,
+    { relatedIncident: incident._id },
+  );
   return sendSuccess(res, { incident }, 201);
 }
 
@@ -459,7 +472,16 @@ async function unlinkIncident(req, res) {
   if (!incident) throw httpError("Incident is not accessible to your account", 404);
   change.linkedIncidents.splice(index, 1);
   await change.save();
-  await recordChangeActivity(change._id, req.user._id, "incident_unlinked", `Unlinked incident ${incident.ticketNumber}`);
+  await recordChangeActivity(
+    change._id,
+    req.user._id,
+    "incident_unlinked",
+    `Unlinked incident ${incident.ticketNumber}`,
+    "",
+    incident.ticketNumber,
+    "",
+    { relatedIncident: incident._id },
+  );
   return sendSuccess(res, { changeId: change._id, incidentId: req.params.incidentId });
 }
 
