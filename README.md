@@ -19,6 +19,7 @@ FixTrack provides a role-based web workspace built on MongoDB, Express, React, a
 - **Workflow Automation**: Administrator-managed rules use allowlisted ticket/SLA triggers, equality conditions, fixed supported actions, idempotent event processing, and persistent success/failure history; arbitrary user code is never executed.
 - **Knowledge Base**: Public published-article browsing and search, category filters, related guides, staff authoring and publishing, user feedback, and article suggestions on ticket forms and details.
 - **IT Asset Management**: Real-record inventory, staff-controlled asset edits and assignments, asset maintenance/history, warranty-expiry alerts, and links between assigned assets and support tickets.
+- **Problem Management**: Staff-owned investigations for recurring incidents, confirmed incident links, evidence notes, verified root cause, workaround and permanent resolution tracking, closure details, and audit history. Category/keyword matches are suggestions only and never infer root cause.
 - **Notification Center**: Persistent, recipient-scoped ticket, comment/mention, SLA, approval, and major-incident notifications with read/unread controls, filters, pagination, and in-app navigation.
 - **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
 - **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
@@ -70,7 +71,7 @@ FixTrack/
 │       ├── components/   Shared UI primitives, Modal, skeletons, guards, TicketForm, TicketTable, KnowledgeSuggestions
 │       ├── context/      AuthContext, ToastContext
 │       ├── layouts/      AppLayout (desktop sidebar + mobile drawer)
-│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, KnowledgePages, AssetPages, ProfilePage, AdminPages
+│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, KnowledgePages, AssetPages, ProblemPages, ProfilePage, AdminPages
 │       ├── services/     Axios client, authService, cleanParams
 │       └── test/         React Testing Library workflow tests
 └── server/
@@ -81,10 +82,10 @@ FixTrack/
     ├── package.json
     ├── vitest.config.js
     ├── config/           MongoDB connect & disconnect management
-    ├── controllers/      authController, ticketController, assetController, adminController
+    ├── controllers/      authController, ticketController, assetController, problemController, adminController
     ├── middleware/       auth, errorHandler, requestLogger, validate
-    ├── models/           User, Ticket, Asset, AssetHistory, Comment, Activity
-    ├── routes/           authRoutes, ticketRoutes, assetRoutes, adminRoutes
+    ├── models/           User, Ticket, Asset, AssetHistory, Problem, ProblemActivity, Comment, Activity
+    ├── routes/           authRoutes, ticketRoutes, assetRoutes, problemRoutes, adminRoutes
     ├── scripts/          promoteAdmin CLI
     ├── services/         healthService
     ├── tests/            Supertest & Mongoose integration suites
@@ -97,6 +98,7 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 - **`User`**: `name`, unique lowercase `email`, hashed `password` (`select: false`), `role` (`USER` | `ADMIN`, default `USER`), `timestamps`.
 - **`Ticket`**: unique `ticketNumber` (`FT-*`), `title`, `description`, `category`, `priority`, `status`, `createdBy`, `assignedTo`, optional related `asset`, `resolutionDetails`, `resolvedAt`, `timestamps`.
 - **`Asset` / `AssetHistory`**: real inventory and assignment records, warranty dates, maintenance notes, and immutable actor-attributed change history.
+- **`Problem` / `ProblemActivity`**: support investigations, staff-confirmed incident links, owner and lifecycle fields, verified cause/resolution notes, and append-only investigation history.
 - **`Comment`**: `ticket`, `author`, `content`, `timestamps`.
 - **`Activity`**: `ticket`, `performedBy`, `action`, `previousValue`, `newValue`, `timestamps`.
 
@@ -140,6 +142,12 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `GET` | `/api/assets/warranty-alerts` | `AGENT`/`ADMIN` | List actual assets with expired or soon-to-expire warranties |
 | `POST` / `PATCH` | `/api/assets` and `/api/assets/:id` | `AGENT`/`ADMIN` | Create or update asset details |
 | `PATCH` | `/api/assets/:id/assignment` | `AGENT`/`ADMIN` | Assign or unassign an asset to an existing account |
+| `GET` | `/api/problems` and `/api/problems/summary` | `AGENT`/`ADMIN` | Search and paginate investigations; view live status and unlinked-incident counts |
+| `GET` | `/api/problems/owners` | `AGENT`/`ADMIN` | List valid support-user owners |
+| `GET` | `/api/problems/suggestions` | `AGENT`/`ADMIN` | Find historical incidents by category and shared text keywords; suggestions remain unconfirmed |
+| `POST` / `GET` / `PATCH` | `/api/problems` and `/api/problems/:id` | `AGENT`/`ADMIN` | Create, retrieve, and update investigations; closure requires closure details |
+| `POST` | `/api/problems/:id/notes` | `AGENT`/`ADMIN` | Append a timestamped investigation note |
+| `POST` / `DELETE` | `/api/problems/:id/incidents` and `/api/problems/:id/incidents/:incidentId` | `AGENT`/`ADMIN` | Explicitly confirm or remove incident links; agents are scoped to incidents they can access |
 | `POST` | `/api/assets/:id/maintenance` | `AGENT`/`ADMIN` | Record maintenance in the asset history |
 | `POST` | `/api/tickets` | Authenticated | Optionally link a ticket to an asset assigned to the requester |
 | `GET` | `/api/admin/dashboard` | Admin | Summary counts, `totalUsers`, `criticalAlerts`, distributions, workload, recent activity |

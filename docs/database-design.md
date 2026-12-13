@@ -23,6 +23,10 @@ User (1) ────< submits ────────────────�
 User (1) ────< is assigned (assignedUser) (N) Asset
 Asset (1) ────< records events ───────── (N) AssetHistory
 Asset (1) ────< is linked to ─────────── (N) Ticket
+User (1) ────< owns (owner) ──────────── (N) Problem
+Problem (1) ──< links incidents ──────── (N) Ticket
+Problem (1) ──< records (problem) ────── (N) ProblemActivity
+User (1) ────< authors (actor) ───────── (N) ProblemActivity
 ```
 
 - A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
@@ -32,6 +36,7 @@ Asset (1) ────< is linked to ─────────── (N) Ticke
 - An **AutomationRule** defines allowlisted triggers, equality conditions, and fixed actions. **AutomationExecution** stores the rule/ticket, unique source-event key, condition results, action results, status, and failure details.
 - A **KnowledgeArticle** is written by a support user and is publicly readable only while published. **ArticleFeedback** stores one changeable helpful/not-helpful rating per authenticated user and article.
 - An **Asset** may be assigned to one account and linked to many support **Tickets**. Each creation, edit, assignment, unassignment, or maintenance entry is recorded as an **AssetHistory** event.
+- A **Problem** is owned by a support user and can link multiple incident **Tickets**. Investigation notes and every recorded state change are append-only **ProblemActivity** events. Similarity suggestions are never treated as confirmed links or root-cause findings.
 
 ## Schemas & Constraints
 
@@ -195,6 +200,31 @@ Asset (1) ────< is linked to ─────────── (N) Ticke
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | History ordering |
 
 - **Index**: `{ asset: 1, createdAt: -1 }` supports asset audit timelines.
+
+### 13. `Problem` (`server/models/Problem.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `problemNumber` | String | Required, unique, indexed | Automatically generated `PRB-*` identifier |
+| `title`, `description` | String | Required, trimmed, length-limited | Investigation summary and observed pattern |
+| `category`, `priority`, `status` | String | Enumerated | Category/priority reuse ticket enums; statuses are Open, Investigating, Known Error, Resolved, Closed, or Cancelled |
+| `rootCause`, `workaround`, `permanentResolution`, `closureDetails` | String | Optional, length-limited | Findings are manually recorded; Known Error requires root cause, Resolved requires permanent resolution, and Closed requires closure details |
+| `linkedIncidents` | `[ObjectId]` | `ref: "Ticket"` | Explicitly confirmed incident links; service requests cannot be linked |
+| `owner`, `createdBy`, `closedBy` | ObjectId | `ref: "User"` | Owner must be an existing AGENT or ADMIN; creator/closer are authenticated actors |
+| `closedAt`, `createdAt`, `updatedAt` | Date | Nullable / timestamps | Closure time and record lifecycle timestamps |
+
+- **Indexes**: unique `problemNumber`; `{ status: 1, updatedAt: -1 }`; `{ owner: 1, status: 1, updatedAt: -1 }`; `{ category: 1, status: 1, updatedAt: -1 }`; `linkedIncidents`; text index on title, description, and problem number.
+- **Access and suggestions**: only `AGENT` and `ADMIN` can use problem APIs. Agents can see/link only incidents they created, are assigned, or can access through a team; administrators can access all incidents. Historical suggestions use the same category and overlapping title/description keywords and are never auto-linked or used to infer root cause.
+
+### 14. `ProblemActivity` (`server/models/ProblemActivity.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `problem` | ObjectId | `ref: "Problem"`, required, indexed | Parent problem record |
+| `actor` | ObjectId | `ref: "User"`, nullable | Authenticated staff member who made the change |
+| `action`, `summary` | String | Required, enumerated / length-limited | Creation, field/status changes, incident links, notes, findings, and closure |
+| `details`, `previousValue`, `newValue` | String | Optional, length-limited | Investigation-note text and before/after values |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Chronological audit ordering |
+
+- **Index**: `{ problem: 1, createdAt: -1 }` supports the problem activity timeline.
 
 ## Duplicate Key & Validation Error Handling
 

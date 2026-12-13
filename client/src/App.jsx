@@ -33,6 +33,9 @@ const KnowledgeArticlePage = lazy(() => import("./pages/KnowledgePages").then((m
 const KnowledgeManagementPage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeManagementPage })));
 const AssetInventoryPage = lazy(() => import("./pages/AssetPages").then((module) => ({ default: module.AssetInventoryPage })));
 const AssetDetailPage = lazy(() => import("./pages/AssetPages").then((module) => ({ default: module.AssetDetailPage })));
+const ProblemManagementPage = lazy(() => import("./pages/ProblemPages").then((module) => ({ default: module.ProblemManagementPage })));
+const CreateProblemPage = lazy(() => import("./pages/ProblemPages").then((module) => ({ default: module.CreateProblemPage })));
+const ProblemDetailPage = lazy(() => import("./pages/ProblemPages").then((module) => ({ default: module.ProblemDetailPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -93,6 +96,9 @@ function AppRoutes() {
             <Route path="/agent/tickets/:id" element={<TicketDetailPage agent />} />
             <Route path="/agent/profile" element={<ProfilePage />} />
             <Route path="/agent/knowledge" element={<KnowledgeManagementPage />} />
+            <Route path="/agent/problems" element={<ProblemManagementPage base="/agent/problems" />} />
+            <Route path="/agent/problems/new" element={<CreateProblemPage base="/agent/problems" />} />
+            <Route path="/agent/problems/:id" element={<ProblemDetailPage base="/agent/problems" ticketBase="/agent/tickets" />} />
           </Route>
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
@@ -104,6 +110,9 @@ function AppRoutes() {
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
             <Route path="/admin/teams" element={<TeamManagementPage />} />
             <Route path="/admin/automations" element={<AutomationPage />} />
+            <Route path="/admin/problems" element={<ProblemManagementPage base="/admin/problems" />} />
+            <Route path="/admin/problems/new" element={<CreateProblemPage base="/admin/problems" />} />
+            <Route path="/admin/problems/:id" element={<ProblemDetailPage base="/admin/problems" ticketBase="/admin/tickets" />} />
             <Route path="/admin/knowledge" element={<KnowledgeManagementPage />} />
             <Route path="/admin/sla" element={<SlaManagementPage />} />
             <Route path="/admin/users" element={<UserManagementPage />} />
