@@ -51,20 +51,33 @@ function HomeRedirect() {
   return <Navigate to={target} replace />;
 }
 
-function PublicKnowledgeLayout() {
+export function PublicKnowledgeLayout() {
+  const { user, loading } = useAuth();
+  const workspacePath = user?.role === "ADMIN" ? "/admin" : user?.role === "AGENT" ? "/agent" : "/app";
+  const managementPath = user?.role === "ADMIN" ? "/admin/knowledge" : "/agent/knowledge";
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-canvas text-cloud">
+      <header className="border-b border-edge bg-surface">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-7">
-          <Link to="/" className="text-xl font-bold tracking-tight text-navy-950">Fix<span className="text-brand-600">Track</span></Link>
-          <div className="flex items-center gap-4">
-            <Link to="/knowledge" className="text-sm font-semibold text-brand-700">Knowledge base</Link>
-            <Link to="/login" className="text-sm font-semibold text-slate-600 hover:text-brand-700">Sign in</Link>
-          </div>
+          <Link to="/" className="text-xl font-bold tracking-tight text-cloud">Fix<span className="text-brand-600">Track</span></Link>
+          <nav aria-label="Knowledge base navigation" className="flex items-center gap-3 text-xs sm:gap-4 sm:text-sm">
+            <Link to="/knowledge" className="whitespace-nowrap font-semibold text-brand-600">Knowledge base</Link>
+            {!loading && (user ? (
+              <>
+                {["AGENT", "ADMIN"].includes(user.role) && (
+                  <Link to={managementPath} className="whitespace-nowrap font-semibold text-muted transition hover:text-cloud">Manage articles</Link>
+                )}
+                <Link to={workspacePath} className="whitespace-nowrap font-semibold text-muted transition hover:text-cloud">Workspace</Link>
+              </>
+            ) : (
+              <Link to="/login" className="whitespace-nowrap font-semibold text-muted transition hover:text-cloud">Sign in</Link>
+            ))}
+          </nav>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-7 lg:px-9"><Outlet /></main>
-      <footer className="mt-10 border-t border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-400">FixTrack · Helpful answers from your support team</footer>
+      <footer className="mt-10 border-t border-edge bg-surface px-4 py-5 text-center text-xs text-muted">FixTrack · Helpful answers from your support team</footer>
     </div>
   );
 }

@@ -13,7 +13,7 @@ function ArticleCard({ article }) {
         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{article.category}</span>
         <span className="text-xs text-slate-400">{formatDate(article.publishedAt || article.updatedAt)}</span>
       </div>
-      <h2 className="mt-4 text-lg font-semibold text-navy-950 group-hover:text-brand-700">{article.title}</h2>
+      <h2 className="mt-4 text-lg font-semibold text-cloud group-hover:text-brand-700">{article.title}</h2>
       <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-600">{article.summary}</p>
       {article.tags?.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
@@ -25,6 +25,7 @@ function ArticleCard({ article }) {
 }
 
 export function KnowledgeBasePage() {
+  const { user } = useAuth();
   const [articles, setArticles] = useState([]);
   const [categories, setCategories] = useState([]);
   const [category, setCategory] = useState("");
@@ -55,10 +56,18 @@ export function KnowledgeBasePage() {
     event.preventDefault();
     setSearch(searchValue.trim());
   };
+  const hasFilters = Boolean(search || category);
+  const canManageArticles = ["AGENT", "ADMIN"].includes(user?.role);
+  const managementPath = user?.role === "ADMIN" ? "/admin/knowledge" : "/agent/knowledge";
 
   return (
     <>
-      <PageHeader eyebrow="Self-service support" title="Knowledge base" description="Find clear answers and practical guides from the support team." />
+      <PageHeader
+        eyebrow="Self-service support"
+        title="Knowledge base"
+        description="Find clear answers and practical guides from the support team."
+        titleClassName="text-cloud"
+      />
       <Card className="mb-6 bg-gradient-to-br from-white to-blue-50/70 p-5 sm:p-7">
         <form onSubmit={submitSearch} className="flex flex-col gap-3 sm:flex-row">
           <Field label="Search articles" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Search a topic, issue, or keyword" className="flex-1" />
@@ -81,7 +90,25 @@ export function KnowledgeBasePage() {
       ) : articles.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{articles.map((article) => <ArticleCard key={article._id} article={article} />)}</div>
       ) : (
-        <Card><EmptyState title="No articles found" description={search || category ? "Try another search or category." : "Published support guides will appear here."} /></Card>
+        <Card>
+          <EmptyState
+            title={hasFilters ? "No matching articles" : "No published articles yet"}
+            description={hasFilters
+              ? "Try another search or category."
+              : canManageArticles
+                ? "Create and publish a support guide to make it available here."
+                : "This knowledge base is public. Support guides will appear here once the support team publishes them."}
+            titleClassName="text-cloud"
+            action={!hasFilters && canManageArticles ? (
+              <Link
+                to={managementPath}
+                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-canvas transition hover:bg-brand-700"
+              >
+                Manage articles
+              </Link>
+            ) : undefined}
+          />
+        </Card>
       )}
       <div className="mt-5 flex items-center justify-between">
         <p className="text-xs text-slate-500">{meta.total} {meta.total === 1 ? "article" : "articles"}</p>
@@ -151,7 +178,7 @@ export function KnowledgeArticlePage() {
         <article className="min-w-0">
           <Card className="p-5 sm:p-8">
             <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{article.category}</span>
-            <h1 className="mt-4 break-words text-3xl font-semibold tracking-tight text-navy-950">{article.title}</h1>
+            <h1 className="mt-4 break-words text-3xl font-semibold tracking-tight text-cloud">{article.title}</h1>
             <p className="mt-3 text-base leading-7 text-slate-600">{article.summary}</p>
             <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 pb-5 text-xs text-slate-500">
               <span>{article.author?.name ? `By ${article.author.name}` : "Support team"}</span>
@@ -164,7 +191,7 @@ export function KnowledgeArticlePage() {
           <Card className="mt-5 p-5">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               <div>
-                <h2 className="font-semibold text-navy-950">Was this article helpful?</h2>
+                <h2 className="font-semibold text-cloud">Was this article helpful?</h2>
                 <p className="mt-1 text-xs text-slate-500">{feedback.helpful} found this helpful · {feedback.notHelpful} did not</p>
               </div>
               <div className="flex gap-2">
@@ -178,7 +205,7 @@ export function KnowledgeArticlePage() {
         </article>
         <aside className="space-y-4">
           <Card className="p-5">
-            <h2 className="font-semibold text-navy-950">Related articles</h2>
+            <h2 className="font-semibold text-cloud">Related articles</h2>
             {related.length ? (
               <ul className="mt-3 divide-y divide-slate-100">
                 {related.map((item) => <li key={item._id}><Link to={`/knowledge/articles/${item.slug}`} className="block py-3 text-sm font-medium text-brand-700 hover:text-brand-900">{item.title}<span className="mt-1 block text-xs font-normal text-slate-500">{item.category}</span></Link></li>)}
@@ -269,12 +296,13 @@ export function KnowledgeManagementPage() {
         title="Knowledge management"
         description={isAdmin ? "Create, review, and publish help articles for your users." : "Write and maintain support articles."}
         action={<Button onClick={newDraft}><Plus className="h-4 w-4" /> New article</Button>}
+        titleClassName="text-cloud"
       />
       {error && <div className="mb-5"><ErrorState message={error} onRetry={load} /></div>}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(18rem,0.7fr)_minmax(0,1.3fr)]">
         <Card className="p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-navy-950">Articles</h2>
+            <h2 className="font-semibold text-cloud">Articles</h2>
             <span className="text-xs text-slate-500">{articles.length}</span>
           </div>
           {loading ? <p className="py-8 text-center text-sm text-slate-500">Loading articles…</p> : articles.length ? (
@@ -284,7 +312,7 @@ export function KnowledgeManagementPage() {
                   <button type="button" onClick={() => startEditing(article._id)} className={`w-full rounded-lg px-2 py-3 text-left hover:bg-slate-50 ${editingId === article._id ? "bg-blue-50" : ""}`}>
                     <span className="flex items-start justify-between gap-2">
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-navy-950">{article.title}</span>
+                        <span className="block truncate text-sm font-semibold text-cloud">{article.title}</span>
                         <span className="mt-1 block text-xs text-slate-500">{article.category} · {formatDate(article.updatedAt)}</span>
                       </span>
                       <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${article.status === "Published" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{article.status}</span>
@@ -293,14 +321,14 @@ export function KnowledgeManagementPage() {
                 </li>
               ))}
             </ul>
-          ) : <EmptyState title="No articles yet" description="Create a draft to start building your knowledge base." action={<Button variant="secondary" onClick={newDraft}>Create draft</Button>} />}
+          ) : <EmptyState title="No articles yet" description="Create a draft to start building your knowledge base." titleClassName="text-cloud" action={<Button variant="secondary" onClick={newDraft}>Create draft</Button>} />}
           <Link to="/knowledge" className="mt-4 inline-flex items-center gap-2 border-t border-slate-100 pt-4 text-xs font-semibold text-brand-700 hover:underline"><BookOpen className="h-4 w-4" /> View public knowledge base</Link>
         </Card>
         <Card className="p-5 sm:p-7">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{editingId ? "Editing article" : "New article"}</p>
-              <h2 className="mt-1 text-lg font-semibold text-navy-950">{form.title || "Untitled article"}</h2>
+              <h2 className="mt-1 text-lg font-semibold text-cloud">{form.title || "Untitled article"}</h2>
             </div>
             {editingId && form.status === "Published" && <Link to={`/knowledge/articles/${form.slug}`} className="text-xs font-semibold text-brand-700 hover:underline">View published</Link>}
           </div>
