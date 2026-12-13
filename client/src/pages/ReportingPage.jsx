@@ -134,7 +134,7 @@ export default function ReportingPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (requestError) {
       setExportError(await exportErrorMessage(requestError));
     } finally {
@@ -479,7 +479,7 @@ export default function ReportingPage() {
         <ReportPanel
           id="incident-trends"
           title="Incident trends"
-          description="Incident creation and major-incident declarations by period."
+          description="Incidents created by period, including records currently flagged as major incidents."
           downloading={downloading}
           onExport={exportCsv}
         >
