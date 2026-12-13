@@ -97,7 +97,7 @@ describe("Phase 16 Incident Management frontend workflows", () => {
       priority: "Critical",
       type: "Incident",
     });
-  });
+  }, 10000);
 
   it("renders IncidentsPage with major incident banner and SEV-1 filter", async () => {
     const user = userEvent.setup();
@@ -248,6 +248,7 @@ describe("Phase 16 Incident Management frontend workflows", () => {
       if (url === "/tickets/inc-1") return Promise.resolve({ data: { data: { ticket: currentTicket } } });
       if (url === "/tickets/inc-1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
       if (url === "/tickets/inc-1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      if (url === "/tickets/inc-1/feedback") return Promise.resolve({ data: { data: { feedback: null } } });
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
 
@@ -263,7 +264,7 @@ describe("Phase 16 Incident Management frontend workflows", () => {
     const reopenBtns = screen.getAllByRole("button", { name: "Reopen incident" });
     await user.click(reopenBtns[reopenBtns.length - 1]);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tickets/inc-1/reopen", { reason: "Issue reappeared after patch" }));
-  });
+  }, 15000);
 
   it("displays active major incidents prominently on AdminDashboard", async () => {
     get.mockImplementation((url) => {

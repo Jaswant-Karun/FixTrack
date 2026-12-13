@@ -40,6 +40,7 @@ import {
 } from "../components/ui";
 import { useToast } from "../context/ToastContext";
 import api, { getErrorMessage } from "../services/api";
+import { chartColors } from "../theme";
 
 const CATEGORIES = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const STRATEGIES = [
@@ -460,13 +461,13 @@ export function TeamManagementPage() {
               <div className="mt-4 h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={workloadChartData} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                    <CartesianGrid stroke="#eef2f7" vertical={false} />
+                    <CartesianGrid stroke={chartColors.grid} vertical={false} />
                     <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                     <Tooltip />
                     <Legend />
-                    <Bar dataKey="Active" fill="#3978e8" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="Resolved" fill="#10b981" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="Active" fill={chartColors.info} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="Resolved" fill={chartColors.success} radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

@@ -975,17 +975,19 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
 async function evaluateActiveTicketSlas(nowInput = new Date()) {
   const now = new Date(nowInput);
   const policyMap = await getPolicyMap();
-  const activeTickets = await Ticket.find({
+  const activeTicketCursor = Ticket.find({
     status: { $in: ["Open", "In Progress"] },
     approvalStatus: { $ne: "Pending Approval" },
     "sla.isPaused": { $ne: true },
-  });
+  }).cursor({ batchSize: 250 });
 
   let warningsTriggered = 0;
   let breachesDetected = 0;
   let escalationsTriggered = 0;
+  let evaluatedCount = 0;
 
-  for (const ticket of activeTickets) {
+  for await (const ticket of activeTicketCursor) {
+    evaluatedCount += 1;
     const policy = policyMap.get(ticket.priority) || (await getPolicyForPriority(ticket.priority));
     // Ensure tickets created prior to SLA initialization get synced cleanly
     if (!ticket.sla?.policyName) {
@@ -999,7 +1001,7 @@ async function evaluateActiveTicketSlas(nowInput = new Date()) {
 
   return {
     evaluatedAt: now.toISOString(),
-    evaluatedCount: activeTickets.length,
+    evaluatedCount,
     warningsTriggered,
     breachesDetected,
     escalationsTriggered,

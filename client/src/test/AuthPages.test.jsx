@@ -146,6 +146,9 @@ describe("route protection, session restore, and logout", () => {
       </AuthProvider>,
     );
 
+    expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Admin workspace" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Overview" }));
     expect(await screen.findByRole("heading", { name: "Member workspace" })).toBeInTheDocument();
     expect(screen.getAllByText("Avery Member").length).toBeGreaterThan(0);
 

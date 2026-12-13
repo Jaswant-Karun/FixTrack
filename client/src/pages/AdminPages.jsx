@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Card, ConfirmDialog, DashboardSkeleton, EmptyState, ErrorState, Field, PageHeader, TableSkeleton, formatDate } from "../components/ui";
 import api, { cleanParams, getErrorMessage } from "../services/api";
 import { useToast } from "../context/ToastContext";
+import { chartColors } from "../theme";
 import {
   Bar,
   BarChart,
@@ -17,8 +18,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-
-const colors = ["#3978e8", "#f59e0b", "#10b981", "#94a3b8", "#ef4444"];
 
 export function UserManagementPage() {
   const notify = useToast();
@@ -292,11 +291,11 @@ export function AnalyticsPage() {
             <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.ticketsByDay} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Line type="monotone" dataKey="count" name="Created" stroke="#3978e8" strokeWidth={3} dot={{ fill: "#3978e8", r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="count" name="Created" stroke={chartColors.info} strokeWidth={3} dot={{ fill: chartColors.info, r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -309,11 +308,11 @@ export function AnalyticsPage() {
             <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.resolutionsByDay} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Line type="monotone" dataKey="count" name="Resolved" stroke="#10b981" strokeWidth={3} dot={{ fill: "#10b981", r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="count" name="Resolved" stroke={chartColors.success} strokeWidth={3} dot={{ fill: chartColors.success, r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -327,7 +326,7 @@ export function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={data.statuses} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={3}>
-                    {data.statuses.map((entry, index) => <Cell key={entry.name} fill={colors[index % colors.length]} />)}
+                    {data.statuses.map((entry, index) => <Cell key={entry.name} fill={chartColors.series[index % chartColors.series.length]} />)}
                   </Pie>
                   <Tooltip /><Legend />
                 </PieChart>
@@ -343,7 +342,7 @@ export function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={data.priorities} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={3}>
-                    {data.priorities.map((entry, index) => <Cell key={entry.name} fill={colors[index % colors.length]} />)}
+                    {data.priorities.map((entry, index) => <Cell key={entry.name} fill={chartColors.series[index % chartColors.series.length]} />)}
                   </Pie>
                   <Tooltip /><Legend />
                 </PieChart>
@@ -358,11 +357,11 @@ export function AnalyticsPage() {
             <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.categories} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Bar dataKey="value" name="Tickets" fill="#3978e8" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="value" name="Tickets" fill={chartColors.info} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -382,11 +381,11 @@ export function AnalyticsPage() {
             <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.workload} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Bar dataKey="count" name="Active tickets" fill="#17264a" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="count" name="Active tickets" fill={chartColors.lime} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

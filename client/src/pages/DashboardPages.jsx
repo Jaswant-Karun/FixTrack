@@ -12,8 +12,7 @@ import { Card, DashboardSkeleton, EmptyState, ErrorState, MajorIncidentBadge, Pa
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
-
-const chartColors = ["#3978e8", "#f59e0b", "#10b981", "#94a3b8", "#ef4444"];
+import { chartColors } from "../theme";
 
 function MetricCard({ label, value, icon: Icon, tone }) {
   const tones = {
@@ -296,7 +295,7 @@ export function AdminDashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={data.statusDistribution} dataKey="value" nameKey="name" innerRadius={55} outerRadius={88} paddingAngle={3}>
-                    {data.statusDistribution.map((entry, index) => <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />)}
+                    {data.statusDistribution.map((entry, index) => <Cell key={entry.name} fill={chartColors.series[index % chartColors.series.length]} />)}
                   </Pie>
                   <Tooltip />
                 </PieChart>
@@ -306,7 +305,7 @@ export function AdminDashboard() {
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {data.statusDistribution.map((entry, index) => (
               <span key={entry.name} className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: chartColors.series[index % chartColors.series.length] }} />
                 {entry.name} <strong className="text-slate-700">{entry.value}</strong>
               </span>
             ))}
@@ -320,7 +319,7 @@ export function AdminDashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={data.categoryDistribution} dataKey="value" nameKey="name" innerRadius={55} outerRadius={88} paddingAngle={3}>
-                    {data.categoryDistribution.map((entry, index) => <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />)}
+                    {data.categoryDistribution.map((entry, index) => <Cell key={entry.name} fill={chartColors.series[index % chartColors.series.length]} />)}
                   </Pie>
                   <Tooltip />
                 </PieChart>
@@ -330,7 +329,7 @@ export function AdminDashboard() {
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {data.categoryDistribution.map((entry, index) => (
               <span key={entry.name} className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: chartColors.series[index % chartColors.series.length] }} />
                 {entry.name} <strong className="text-slate-700">{entry.value}</strong>
               </span>
             ))}

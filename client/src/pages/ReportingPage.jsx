@@ -25,8 +25,7 @@ import {
   PageHeader,
 } from "../components/ui";
 import api, { cleanParams, getErrorMessage } from "../services/api";
-
-const chartColors = ["#3978e8", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#64748b"];
+import { chartColors } from "../theme";
 const emptyFilters = {
   from: "",
   to: "",
@@ -284,11 +283,11 @@ export default function ReportingPage() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.ticketVolume} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="period" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Line type="monotone" dataKey="count" name="Tickets" stroke="#3978e8" strokeWidth={3} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="count" name="Tickets" stroke={chartColors.info} strokeWidth={3} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -306,13 +305,13 @@ export default function ReportingPage() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.resolutionPerformance.trend} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="period" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="hours" allowDecimals tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="count" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Line yAxisId="hours" type="monotone" dataKey="averageHours" name="Average hours" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} />
-                  <Line yAxisId="count" type="monotone" dataKey="count" name="Resolved tickets" stroke="#3978e8" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line yAxisId="hours" type="monotone" dataKey="averageHours" name="Average hours" stroke={chartColors.success} strokeWidth={3} dot={{ r: 3 }} />
+                  <Line yAxisId="count" type="monotone" dataKey="count" name="Resolved tickets" stroke={chartColors.info} strokeWidth={2} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -330,12 +329,12 @@ export default function ReportingPage() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.slaCompliance.byPriority} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="priority" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis domain={[0, 100]} tickFormatter={(value) => `${value}%`} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip formatter={(value) => value === null ? "Unavailable" : `${value}%`} /><Legend />
-                  <Bar dataKey="responseCompliance" name="First response" fill="#3978e8" />
-                  <Bar dataKey="resolutionCompliance" name="Resolution" fill="#10b981" />
+                  <Bar dataKey="responseCompliance" name="First response" fill={chartColors.info} />
+                  <Bar dataKey="resolutionCompliance" name="Resolution" fill={chartColors.success} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -354,7 +353,7 @@ export default function ReportingPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={data.priorityDistribution} dataKey="count" nameKey="priority" innerRadius={55} outerRadius={95} paddingAngle={3}>
-                    {data.priorityDistribution.map((item, index) => <Cell key={item.priority} fill={chartColors[index % chartColors.length]} />)}
+                    {data.priorityDistribution.map((item, index) => <Cell key={item.priority} fill={chartColors.series[index % chartColors.series.length]} />)}
                   </Pie>
                   <Tooltip /><Legend />
                 </PieChart>
@@ -374,11 +373,11 @@ export default function ReportingPage() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.categoryDistribution} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="category" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip />
-                  <Bar dataKey="count" name="Tickets" fill="#3978e8" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="count" name="Tickets" fill={chartColors.info} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -456,11 +455,11 @@ export default function ReportingPage() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.customerSatisfaction.trend} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="period" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis domain={[0, 5]} allowDecimals tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Line type="monotone" dataKey="averageRating" name="Average rating" stroke="#f59e0b" strokeWidth={3} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="averageRating" name="Average rating" stroke={chartColors.warning} strokeWidth={3} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -487,12 +486,12 @@ export default function ReportingPage() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.incidentTrends} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="period" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip /><Legend />
-                  <Line type="monotone" dataKey="incidents" name="Incidents" stroke="#3978e8" strokeWidth={3} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="majorIncidents" name="Major incidents" stroke="#ef4444" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="incidents" name="Incidents" stroke={chartColors.info} strokeWidth={3} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="majorIncidents" name="Major incidents" stroke={chartColors.critical} strokeWidth={2} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -523,7 +522,7 @@ export default function ReportingPage() {
                 <div className="space-y-2">
                   {data.assetInventory.byStatus.map((item, index) => (
                     <div key={item.status} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: chartColors[index % chartColors.length] }} />{item.status}</span>
+                      <span className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: chartColors.series[index % chartColors.series.length] }} />{item.status}</span>
                       <span className="font-semibold tabular-nums text-navy-950">{item.count}</span>
                     </div>
                   ))}

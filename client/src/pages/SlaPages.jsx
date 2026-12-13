@@ -39,6 +39,7 @@ import {
 } from "../components/ui";
 import { useToast } from "../context/ToastContext";
 import api, { cleanParams, getErrorMessage } from "../services/api";
+import { chartColors } from "../theme";
 
 const WEEKDAYS = [
   { day: 1, label: "Mon" },
@@ -381,13 +382,13 @@ export function SlaManagementPage() {
                 <div className="mt-4 h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={priorityChartData} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                      <CartesianGrid stroke="#eef2f7" vertical={false} />
+                      <CartesianGrid stroke={chartColors.grid} vertical={false} />
                       <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                       <Tooltip />
                       <Legend />
-                      <Bar dataKey="Met" fill="#10b981" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="Breached" fill="#ef4444" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="Met" fill={chartColors.success} radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="Breached" fill={chartColors.critical} radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

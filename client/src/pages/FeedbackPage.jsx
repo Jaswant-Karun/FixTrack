@@ -15,8 +15,7 @@ import {
 } from "recharts";
 import { Button, Card, EmptyState, ErrorState, Field, PageHeader, TableSkeleton } from "../components/ui";
 import api, { cleanParams, getErrorMessage } from "../services/api";
-
-const ratingColors = ["#ef4444", "#f97316", "#f59e0b", "#84cc16", "#10b981"];
+import { chartColors } from "../theme";
 
 function displayMonth(month) {
   return new Date(`${month}-01T00:00:00.000Z`).toLocaleDateString(undefined, {
@@ -158,13 +157,13 @@ export default function FeedbackPage() {
             <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trends} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="monthLabel" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="rating" domain={[0, 5]} allowDecimals tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="count" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip />
-                  <Line yAxisId="rating" type="monotone" dataKey="averageRating" name="Average rating" stroke="#3978e8" strokeWidth={3} dot={{ fill: "#3978e8", r: 3 }} />
-                  <Line yAxisId="count" type="monotone" dataKey="count" name="Responses" stroke="#10b981" strokeWidth={2} dot={{ fill: "#10b981", r: 3 }} />
+                  <Line yAxisId="rating" type="monotone" dataKey="averageRating" name="Average rating" stroke={chartColors.info} strokeWidth={3} dot={{ fill: chartColors.info, r: 3 }} />
+                  <Line yAxisId="count" type="monotone" dataKey="count" name="Responses" stroke={chartColors.success} strokeWidth={2} dot={{ fill: chartColors.success, r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -177,12 +176,12 @@ export default function FeedbackPage() {
             <div className="mt-4 h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.distribution} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>
-                  <CartesianGrid stroke="#eef2f7" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="rating" tickFormatter={(value) => `${value} star${value === 1 ? "" : "s"}`} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip />
                   <Bar dataKey="count" name="Responses" radius={[6, 6, 0, 0]}>
-                    {data.distribution.map((item) => <Cell key={item.rating} fill={ratingColors[item.rating - 1]} />)}
+                    {data.distribution.map((item) => <Cell key={item.rating} fill={chartColors.rating[item.rating - 1]} />)}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
