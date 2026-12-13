@@ -1,0 +1,262 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "../context/AuthContext";
+import { ToastProvider } from "../context/ToastContext";
+import { CreateTicketPage, TicketDetailPage, TicketListPage } from "../pages/TicketPages";
+import { UserManagementPage } from "../pages/AdminPages";
+import { UserDashboard } from "../pages/DashboardPages";
+
+const { get, post, put, patch, del } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  del: vi.fn(),
+}));
+
+vi.mock("../services/api", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    default: { get, post, put, patch, delete: del },
+  };
+});
+
+const memberUser = { _id: "u1", name: "Avery Member", email: "avery@example.com", role: "USER" };
+const adminUser = { _id: "a1", name: "Morgan Admin", email: "morgan@example.com", role: "ADMIN" };
+
+function renderWithProviders(ui, { initialEntries = ["/"] } = {}) {
+  return render(
+    <AuthProvider>
+      <ToastProvider>
+        <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
+      </ToastProvider>
+    </AuthProvider>,
+  );
+}
+
+describe("ticket and admin frontend workflows", () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+    put.mockReset();
+    patch.mockReset();
+    del.mockReset();
+  });
+
+  it("renders user dashboard summary counts and recent tickets", async () => {
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets/summary") {
+        return Promise.resolve({ data: { data: { total: 3, open: 2, inProgress: 1, resolved: 0 } } });
+      }
+      if (url === "/tickets") {
+        return Promise.resolve({
+          data: {
+            data: {
+              tickets: [
+                {
+                  _id: "t1",
+                  ticketNumber: "FT-1001",
+                  title: "VPN drops every ten minutes",
+                  category: "Network",
+                  priority: "High",
+                  status: "Open",
+                  updatedAt: "2026-12-10T10:00:00.000Z",
+                },
+              ],
+            },
+          },
+        });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderWithProviders(<UserDashboard />);
+
+    expect(await screen.findByText("VPN drops every ten minutes")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /New request/i })).toHaveAttribute("href", "/app/tickets/new");
+  });
+
+  it("submits a new ticket and navigates to ticket details", async () => {
+    const user = userEvent.setup();
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      return Promise.resolve({ data: { data: {} } });
+    });
+    post.mockResolvedValue({
+      data: {
+        data: {
+          ticket: {
+            _id: "t-new",
+            ticketNumber: "FT-NEW1",
+            title: "Printer offline on floor 3",
+          },
+        },
+      },
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/tickets/new" element={<CreateTicketPage />} />
+        <Route path="/app/tickets/:id" element={<h1>Ticket detail view</h1>} />
+      </Routes>,
+      { initialEntries: ["/app/tickets/new"] },
+    );
+
+    await user.type(await screen.findByLabelText("Title"), "Printer offline on floor 3");
+    await user.type(
+      screen.getByLabelText("Description"),
+      "The shared printer shows offline for all workstations on floor 3.",
+    );
+    await user.selectOptions(screen.getByLabelText("Category"), "Hardware");
+    await user.selectOptions(screen.getByLabelText("Requested priority"), "High");
+    await user.click(screen.getByRole("button", { name: "Submit request" }));
+
+    expect(await screen.findByRole("heading", { name: "Ticket detail view" })).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/tickets", {
+      title: "Printer offline on floor 3",
+      description: "The shared printer shows offline for all workstations on floor 3.",
+      category: "Hardware",
+      priority: "High",
+    });
+  });
+
+  it("filters tickets without sending empty query strings", async () => {
+    const user = userEvent.setup();
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets") {
+        return Promise.resolve({
+          data: { data: { tickets: [] }, meta: { page: 1, pages: 1, total: 0 } },
+        });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderWithProviders(<TicketListPage />);
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/tickets", {
+      params: { page: 1, limit: 10, sortBy: "updatedAt", order: "desc" },
+    }));
+
+    await user.selectOptions(screen.getByLabelText("Status"), "Open");
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith("/tickets", {
+      params: { page: 1, limit: 10, sortBy: "updatedAt", order: "desc", status: "Open" },
+    }));
+  });
+
+  it("allows adding a comment and cancelling an open ticket via confirmation dialog", async () => {
+    const user = userEvent.setup();
+    let status = "Open";
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets/t1") {
+        return Promise.resolve({
+          data: {
+            data: {
+              ticket: {
+                _id: "t1",
+                ticketNumber: "FT-1001",
+                title: "Cannot reach VPN",
+                description: "Timeout connecting to corporate VPN gateway.",
+                category: "Network",
+                priority: "Medium",
+                status,
+                createdBy: memberUser,
+                createdAt: "2026-12-10T10:00:00.000Z",
+                updatedAt: "2026-12-10T10:00:00.000Z",
+              },
+            },
+          },
+        });
+      }
+      if (url === "/tickets/t1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
+      if (url === "/tickets/t1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    post.mockResolvedValue({ data: { data: { comment: { _id: "c1" } } } });
+    del.mockImplementation(() => {
+      status = "Cancelled";
+      return Promise.resolve({ data: { data: { ticket: { _id: "t1", status: "Cancelled" } } } });
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { initialEntries: ["/app/tickets/t1"] },
+    );
+
+    expect(await screen.findByText("Cannot reach VPN")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Add a comment"), "Still happening on Wi-Fi.");
+    await user.click(screen.getByRole("button", { name: /Send comment/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tickets/t1/comments", { content: "Still happening on Wi-Fi." }));
+
+    await user.click(screen.getByRole("button", { name: /Cancel ticket/i }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel request" }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/tickets/t1"));
+  });
+
+  it("lets admins update priority, assign tickets, and promote users", async () => {
+    const user = userEvent.setup();
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: adminUser } } });
+      if (url === "/tickets/t1") {
+        return Promise.resolve({
+          data: {
+            data: {
+              ticket: {
+                _id: "t1",
+                ticketNumber: "FT-1001",
+                title: "Database timeout",
+                description: "Slow response on reporting portal.",
+                category: "Software",
+                priority: "Medium",
+                status: "Open",
+                createdBy: memberUser,
+                assignedTo: null,
+                createdAt: "2026-12-10T10:00:00.000Z",
+                updatedAt: "2026-12-10T10:00:00.000Z",
+              },
+            },
+          },
+        });
+      }
+      if (url === "/tickets/t1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
+      if (url === "/tickets/t1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      if (url === "/admin/users") {
+        return Promise.resolve({
+          data: { data: { users: [adminUser, memberUser] }, meta: { page: 1, pages: 1, total: 2 } },
+        });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    put.mockResolvedValue({ data: { data: { ticket: { _id: "t1", priority: "Critical", status: "Open" } } } });
+    patch.mockResolvedValue({ data: { data: { ticket: { _id: "t1", assignedTo: adminUser }, user: { ...memberUser, role: "ADMIN" } } } });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
+      </Routes>,
+      { initialEntries: ["/admin/tickets/t1"] },
+    );
+
+    expect(await screen.findByText("Database timeout")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Priority"), "Critical");
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/tickets/t1", { priority: "Critical" }));
+
+    await user.selectOptions(screen.getByLabelText("Assign to administrator"), "a1");
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/tickets/t1/assign", { assignedTo: "a1" }));
+
+    renderWithProviders(<UserManagementPage />);
+    const makeAdminButton = await screen.findAllByRole("button", { name: "Make administrator" });
+    await user.click(makeAdminButton[0]);
+    await user.click(await screen.findByRole("button", { name: "Grant access" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/admin/users/u1/role", { role: "ADMIN" }));
+  });
+});

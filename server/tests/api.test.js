@@ -119,13 +119,37 @@ describe("ticket workflows", () => {
     const forbiddenRead = await request(app)
       .get(`/api/tickets/${created.body.data.ticket._id}`)
       .set("Cookie", otherCookie);
+    const forbiddenEdit = await request(app)
+      .put(`/api/tickets/${created.body.data.ticket._id}`)
+      .set("Cookie", otherCookie)
+      .send({ title: "Unauthorized edit attempt" });
+    const forbiddenCancel = await request(app)
+      .delete(`/api/tickets/${created.body.data.ticket._id}`)
+      .set("Cookie", otherCookie);
+    const forbiddenComment = await request(app)
+      .post(`/api/tickets/${created.body.data.ticket._id}/comments`)
+      .set("Cookie", otherCookie)
+      .send({ content: "Sneaky comment" });
+    const forbiddenActivity = await request(app)
+      .get(`/api/tickets/${created.body.data.ticket._id}/activity`)
+      .set("Cookie", otherCookie);
     const userList = await request(app).get("/api/tickets").set("Cookie", ownCookie).query({ priority: "High" });
+    const emptyQueryList = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", ownCookie)
+      .query({ status: "", category: "", priority: "", search: "" });
     const adminList = await request(app).get("/api/tickets").set("Cookie", adminCookie).query({ search: "keyboard" });
 
     expect(created.status).toBe(201);
     expect(created.body.data.ticket.ticketNumber).toMatch(/^FT-/);
     expect(forbiddenRead.status).toBe(404);
+    expect(forbiddenEdit.status).toBe(404);
+    expect(forbiddenCancel.status).toBe(404);
+    expect(forbiddenComment.status).toBe(404);
+    expect(forbiddenActivity.status).toBe(404);
     expect(userList.body.data.tickets).toHaveLength(1);
+    expect(emptyQueryList.status).toBe(200);
+    expect(emptyQueryList.body.data.tickets).toHaveLength(1);
     expect(adminList.body.meta.total).toBe(1);
   });
 
@@ -232,13 +256,89 @@ describe("ticket workflows", () => {
     const history = await request(app)
       .get(`/api/tickets/${ticket.id}/activity`)
       .set("Cookie", cookie);
-    const denied = await request(app).get("/api/admin/dashboard").set("Cookie", cookie);
+    const deniedDashboard = await request(app).get("/api/admin/dashboard").set("Cookie", cookie);
+    const deniedUsers = await request(app).get("/api/admin/users").set("Cookie", cookie);
+    const deniedAnalytics = await request(app).get("/api/admin/analytics").set("Cookie", cookie);
+    const deniedStatus = await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", cookie)
+      .send({ status: "In Progress" });
+    const deniedAssign = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", cookie)
+      .send({ assignedTo: admin.id });
 
     expect(comment.status).toBe(201);
     expect(await Comment.countDocuments({ ticket: ticket.id })).toBe(1);
     expect(comments.body.data.comments[0].content).toContain("reproduce");
     expect(history.body.data.activity.map((item) => item.action)).toContain("commented");
-    expect(denied.status).toBe(403);
+    expect(deniedDashboard.status).toBe(403);
+    expect(deniedUsers.status).toBe(403);
+    expect(deniedAnalytics.status).toBe(403);
+    expect(deniedStatus.status).toBe(403);
+    expect(deniedAssign.status).toBe(403);
+  });
+
+  it("supports category filtering, pagination, and severity-ordered priority sorting", async () => {
+    const owner = await createUser();
+    await createTicket(owner, { title: "Low priority software request", category: "Software", priority: "Low" });
+    await createTicket(owner, { title: "Critical network outage", category: "Network", priority: "Critical" });
+    await createTicket(owner, { title: "High hardware failure", category: "Hardware", priority: "High" });
+
+    const sorted = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", adminCookie)
+      .query({ sortBy: "priority", order: "desc", limit: 2, page: 1 });
+    const filtered = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", adminCookie)
+      .query({ category: "Network" });
+    const usersEmptyRole = await request(app)
+      .get("/api/admin/users")
+      .set("Cookie", adminCookie)
+      .query({ role: "", search: "" });
+    const analytics = await request(app).get("/api/admin/analytics").set("Cookie", adminCookie);
+
+    expect(sorted.status).toBe(200);
+    expect(sorted.body.data.tickets.map((t) => t.priority)).toEqual(["Critical", "High"]);
+    expect(sorted.body.meta).toMatchObject({ total: 3, pages: 2, page: 1 });
+    expect(filtered.body.data.tickets).toHaveLength(1);
+    expect(filtered.body.data.tickets[0].category).toBe("Network");
+    expect(usersEmptyRole.status).toBe(200);
+    expect(analytics.status).toBe(200);
+    expect(analytics.body.data.priorities.length).toBeGreaterThan(0);
+  });
+
+  it("enforces resolution details, admin priority updates, and blocks comments on closed tickets", async () => {
+    const owner = await createUser();
+    const ticket = await createTicket(owner);
+    const missingResolution = await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Resolved" });
+    const priorityUpdate = await request(app)
+      .put(`/api/tickets/${ticket.id}`)
+      .set("Cookie", adminCookie)
+      .send({ priority: "Critical" });
+    const nonAdminAssign = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: owner.id });
+    const closeTicket = await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Closed" });
+    const blockedComment = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", adminCookie)
+      .send({ content: "Late comment" });
+
+    expect(missingResolution.status).toBe(422);
+    expect(priorityUpdate.status).toBe(200);
+    expect(priorityUpdate.body.data.ticket.priority).toBe("Critical");
+    expect(nonAdminAssign.status).toBe(422);
+    expect(closeTicket.status).toBe(200);
+    expect(blockedComment.status).toBe(409);
   });
 
   it("returns validation errors for malformed ticket input", async () => {
