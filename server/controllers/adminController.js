@@ -1,7 +1,9 @@
 const User = require("../models/User");
 const { Ticket } = require("../models/Ticket");
 const Activity = require("../models/Activity");
+const { SLABreach } = require("../models/SLABreach");
 const { sendSuccess } = require("../utils/responses");
+const { getPolicyMap, computeTicketSlaSnapshot, attachSlaSnapshot } = require("../services/slaService");
 
 async function dashboard(_req, res) {
   const [
@@ -18,6 +20,9 @@ async function dashboard(_req, res) {
     byAssignee,
     unassigned,
     recentActivity,
+    activeTicketsForSla,
+    policyMap,
+    unacknowledgedBreaches,
   ] = await Promise.all([
     Ticket.countDocuments(),
     User.countDocuments(),
@@ -53,7 +58,35 @@ async function dashboard(_req, res) {
       .limit(10)
       .populate("performedBy", "name role")
       .populate("ticket", "ticketNumber title"),
+    Ticket.find({ status: { $in: ["Open", "In Progress"] } })
+      .select("ticketNumber title priority severity status createdAt updatedAt firstResponseAt resolvedAt closedAt approvalStatus assignedTo sla")
+      .populate("assignedTo", "name email"),
+    getPolicyMap(),
+    SLABreach.countDocuments({ acknowledged: false }),
   ]);
+
+  const now = new Date();
+  let slaAtRisk = 0;
+  let slaBreached = 0;
+  const slaAlerts = [];
+  for (const active of activeTicketsForSla) {
+    const snap = computeTicketSlaSnapshot(active, policyMap.get(active.priority), now);
+    if (snap?.overallStatus === "Breached" || snap?.overallStatus === "At Risk") {
+      if (snap.overallStatus === "Breached") slaBreached += 1;
+      else slaAtRisk += 1;
+      if (slaAlerts.length < 6) {
+        slaAlerts.push({
+          _id: active._id,
+          ticketNumber: active.ticketNumber,
+          title: active.title,
+          priority: active.priority,
+          status: active.status,
+          assignedTo: active.assignedTo,
+          slaSnapshot: snap,
+        });
+      }
+    }
+  }
 
   const statusCounts = Object.fromEntries(byStatus.map(({ _id, count }) => [_id, count]));
   return sendSuccess(res, {
@@ -66,10 +99,14 @@ async function dashboard(_req, res) {
       majorIncidents: majorIncidentCount,
       sev1Active,
       escalatedActive,
+      slaAtRisk,
+      slaBreached,
+      unacknowledgedBreaches,
       totalUsers,
     },
-    criticalAlerts,
-    majorIncidents,
+    criticalAlerts: criticalAlerts.map((t) => attachSlaSnapshot(t, policyMap, now)),
+    majorIncidents: majorIncidents.map((t) => attachSlaSnapshot(t, policyMap, now)),
+    slaAlerts,
     statusDistribution: byStatus.map(({ _id, count }) => ({ name: _id, value: count })),
     categoryDistribution: byCategory.map(({ _id, count }) => ({ name: _id, value: count })),
     workload: byAssignee,

@@ -8,6 +8,13 @@ const {
   severityFromPriority,
   priorityFromSeverity,
 } = require("../services/incidentService");
+const {
+  getPolicyMap,
+  getPolicyForPriority,
+  attachSlaSnapshot,
+  applyTicketSlaSync,
+  evaluateSingleTicketRules,
+} = require("../services/slaService");
 
 const userId = (user) => user._id.toString();
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
@@ -53,6 +60,7 @@ async function createTicket(req, res) {
     urgency,
     createdBy: req.user._id,
   });
+  await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: false });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -60,7 +68,8 @@ async function createTicket(req, res) {
     newValue: `${ticket.ticketNumber} (${ticket.severity})`,
   });
   await ticket.populate("createdBy", "name email role");
-  return sendSuccess(res, { ticket }, 201);
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) }, 201);
 }
 
 async function listTickets(req, res) {
@@ -169,15 +178,20 @@ async function listTickets(req, res) {
         .populate("createdBy", "name email")
         .populate("assignedTo", "name email");
 
-  const [tickets, total] = await Promise.all([ticketsPromise, Ticket.countDocuments(filter)]);
-  return sendSuccess(res, { tickets }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
+  const [tickets, total, policyMap] = await Promise.all([
+    ticketsPromise,
+    Ticket.countDocuments(filter),
+    getPolicyMap(),
+  ]);
+  const enrichedTickets = tickets.map((ticket) => attachSlaSnapshot(ticket, policyMap));
+  return sendSuccess(res, { tickets: enrichedTickets }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
 }
 
 async function ticketSummary(req, res) {
   const filter = req.user.role === "ADMIN"
     ? {}
     : { $or: [{ createdBy: req.user._id }, { assignedTo: req.user._id }] };
-  const [total, grouped, accessibleTicketIds, majorIncidents, sev1Count, escalatedCount] = await Promise.all([
+  const [total, grouped, accessibleTicketIds, majorIncidents, sev1Count, escalatedCount, activeTickets, policyMap] = await Promise.all([
     Ticket.countDocuments(filter),
     Ticket.aggregate([
       { $match: filter },
@@ -195,6 +209,9 @@ async function ticketSummary(req, res) {
       .populate("assignedTo", "name email"),
     Ticket.countDocuments({ ...filter, severity: "SEV-1", status: { $in: ["Open", "In Progress"] } }),
     Ticket.countDocuments({ ...filter, escalationLevel: { $gte: 1 }, status: { $in: ["Open", "In Progress"] } }),
+    Ticket.find({ ...filter, status: { $in: ["Open", "In Progress"] } })
+      .select("priority status createdAt updatedAt firstResponseAt resolvedAt closedAt approvalStatus sla"),
+    getPolicyMap(),
   ]);
   const recentActivity = accessibleTicketIds.length
     ? await Activity.find({ ticket: { $in: accessibleTicketIds } })
@@ -203,6 +220,14 @@ async function ticketSummary(req, res) {
         .populate("performedBy", "name role")
         .populate("ticket", "ticketNumber title")
     : [];
+  let slaAtRisk = 0;
+  let slaBreached = 0;
+  for (const active of activeTickets) {
+    const policy = policyMap.get(active.priority);
+    const snap = attachSlaSnapshot(active, policy)?.slaSnapshot;
+    if (snap?.overallStatus === "Breached") slaBreached += 1;
+    else if (snap?.overallStatus === "At Risk") slaAtRisk += 1;
+  }
   const byStatus = Object.fromEntries(grouped.map(({ _id, count }) => [_id, count]));
   return sendSuccess(res, {
     total,
@@ -212,14 +237,19 @@ async function ticketSummary(req, res) {
     cancelled: byStatus.Cancelled || 0,
     sev1Active: sev1Count,
     escalatedActive: escalatedCount,
-    majorIncidents,
+    slaAtRisk,
+    slaBreached,
+    majorIncidents: majorIncidents.map((m) => attachSlaSnapshot(m, policyMap)),
     recentActivity,
   });
 }
 
 async function getTicket(req, res) {
   const ticket = await loadAccessibleTicket(req.params.id, req.user);
-  return sendSuccess(res, { ticket });
+  const policy = await getPolicyForPriority(ticket.priority);
+  await evaluateSingleTicketRules(ticket, policy);
+  const refreshed = await loadAccessibleTicket(req.params.id, req.user);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(refreshed, policy) });
 }
 
 async function updateTicket(req, res) {
@@ -258,6 +288,7 @@ async function updateTicket(req, res) {
   }
   await ticket.save();
   if (ticket.priority !== previousPriority) {
+    await applyTicketSlaSync(ticket);
     await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
@@ -297,7 +328,8 @@ async function updateTicket(req, res) {
   }
   await ticket.populate("createdBy", "name email role");
   await ticket.populate("assignedTo", "name email role");
-  return sendSuccess(res, { ticket });
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
 
 async function cancelTicket(req, res) {
@@ -308,7 +340,7 @@ async function cancelTicket(req, res) {
   }
   if (ticket.status !== "Open") throw httpError("Only open tickets can be cancelled", 409);
   ticket.status = "Cancelled";
-  await ticket.save();
+  await applyTicketSlaSync(ticket);
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -316,7 +348,8 @@ async function cancelTicket(req, res) {
     previousValue: "Open",
     newValue: "Cancelled",
   });
-  return sendSuccess(res, { ticket });
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
 
 async function updateStatus(req, res) {
@@ -338,24 +371,38 @@ async function updateStatus(req, res) {
   if (ticket.status === nextStatus) return sendSuccess(res, { ticket });
 
   const previousStatus = ticket.status;
+  const isReopenTransition =
+    ["Resolved", "Closed"].includes(previousStatus) && ["Open", "In Progress"].includes(nextStatus);
   ticket.status = nextStatus;
   if (nextStatus === "Resolved" && !ticket.resolvedAt) {
     ticket.resolvedAt = new Date();
+  } else if (nextStatus === "Closed" && !ticket.closedAt) {
+    ticket.closedAt = new Date();
   } else if (nextStatus === "Open" || nextStatus === "In Progress") {
     ticket.resolvedAt = null;
+    ticket.closedAt = null;
+    if (isReopenTransition) {
+      ticket.reopenedCount = (ticket.reopenedCount || 0) + 1;
+      ticket.reopenedAt = new Date();
+    }
   }
   if (req.body.resolutionDetails?.trim()) {
     ticket.resolutionDetails = req.body.resolutionDetails.trim();
   }
-  await ticket.save();
+  await applyTicketSlaSync(ticket, {
+    actor: req.user,
+    recordFirstResponse: req.user.role === "ADMIN" && nextStatus !== "Open",
+    resume: isReopenTransition,
+  });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
-    action: nextStatus === "Resolved" ? "resolved" : "status_changed",
+    action: nextStatus === "Resolved" ? "resolved" : isReopenTransition ? "reopened" : "status_changed",
     previousValue: previousStatus,
     newValue: nextStatus,
   });
-  return sendSuccess(res, { ticket });
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
 
 async function assignTicket(req, res) {
@@ -373,7 +420,10 @@ async function assignTicket(req, res) {
   const newValue = assignedTo?.toString() || "";
   if ((ticket.assignedTo?.toString() || "") === newValue) return sendSuccess(res, { ticket });
   ticket.assignedTo = assignedTo;
-  await ticket.save();
+  await applyTicketSlaSync(ticket, {
+    actor: req.user,
+    recordFirstResponse: Boolean(assignedTo),
+  });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -382,7 +432,8 @@ async function assignTicket(req, res) {
     newValue: assignee?.name || "Unassigned",
   });
   await ticket.populate("assignedTo", "name email");
-  return sendSuccess(res, { ticket });
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
 
 async function listComments(req, res) {
@@ -403,6 +454,12 @@ async function addComment(req, res) {
     author: req.user._id,
     content: req.body.content,
   });
+  if (req.user.role === "ADMIN" && !ticket.firstResponseAt) {
+    const rawTicket = await Ticket.findById(ticket._id);
+    if (rawTicket) {
+      await applyTicketSlaSync(rawTicket, { actor: req.user, recordFirstResponse: true });
+    }
+  }
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -442,7 +499,7 @@ async function updateClassification(req, res) {
     ticket.severity = severityFromPriority(ticket.priority);
   }
 
-  await ticket.save();
+  await applyTicketSlaSync(ticket);
   if (ticket.severity !== previousSeverity) {
     await recordActivity({
       ticket: ticket._id,
@@ -462,7 +519,8 @@ async function updateClassification(req, res) {
     });
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
-  return sendSuccess(res, { ticket: populated });
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
 }
 
 async function declareMajorIncident(req, res) {
@@ -495,7 +553,7 @@ async function declareMajorIncident(req, res) {
     ticket.majorIncidentDeclaredBy = null;
   }
 
-  await ticket.save();
+  await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: declare });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -531,7 +589,8 @@ async function declareMajorIncident(req, res) {
     });
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
-  return sendSuccess(res, { ticket: populated });
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
 }
 
 async function escalateIncident(req, res) {
@@ -549,7 +608,7 @@ async function escalateIncident(req, res) {
   ticket.escalationReason = req.body.reason.trim();
   if (ticket.status === "Open") ticket.status = "In Progress";
 
-  await ticket.save();
+  await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: true });
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -567,7 +626,8 @@ async function escalateIncident(req, res) {
     });
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
-  return sendSuccess(res, { ticket: populated });
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
 }
 
 async function reopenIncident(req, res) {
@@ -589,9 +649,10 @@ async function reopenIncident(req, res) {
   const previousStatus = ticket.status;
   ticket.status = "Open";
   ticket.resolvedAt = null;
+  ticket.closedAt = null;
   ticket.reopenedCount = (ticket.reopenedCount || 0) + 1;
   ticket.reopenedAt = new Date();
-  await ticket.save();
+  await applyTicketSlaSync(ticket, { resume: true });
 
   await recordActivity({
     ticket: ticket._id,
@@ -602,7 +663,56 @@ async function reopenIncident(req, res) {
   });
 
   const populated = await loadAccessibleTicket(ticket._id, req.user);
-  return sendSuccess(res, { ticket: populated });
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
+}
+
+async function pauseTicketSla(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  if (!["Open", "In Progress"].includes(ticket.status)) {
+    throw httpError("SLA can only be paused on active Open or In Progress tickets", 409);
+  }
+  if (ticket.sla?.isPaused) {
+    throw httpError("SLA timer is already paused", 409);
+  }
+  const reason = req.body.reason.trim();
+  await applyTicketSlaSync(ticket, { pauseReason: reason });
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: "sla_paused",
+    newValue: reason,
+  });
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
+}
+
+async function resumeTicketSla(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  if (!["Open", "In Progress"].includes(ticket.status)) {
+    throw httpError("SLA can only be resumed on active tickets", 409);
+  }
+  if (!ticket.sla?.isPaused) {
+    throw httpError("SLA timer is not currently paused", 409);
+  }
+  if (ticket.approvalStatus === "Pending Approval") {
+    throw httpError("Service request SLA remains paused while approval is pending", 409);
+  }
+  const previousReason = ticket.sla.pauseReason || "Paused";
+  await applyTicketSlaSync(ticket, { resume: true });
+  await recordActivity({
+    ticket: ticket._id,
+    performedBy: req.user._id,
+    action: "sla_resumed",
+    previousValue: previousReason,
+    newValue: "Running",
+  });
+  const populated = await loadAccessibleTicket(ticket._id, req.user);
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
 }
 
 async function linkRelatedIncident(req, res) {
@@ -682,6 +792,8 @@ module.exports = {
   declareMajorIncident,
   escalateIncident,
   reopenIncident,
+  pauseTicketSla,
+  resumeTicketSla,
   linkRelatedIncident,
   unlinkRelatedIncident,
 };

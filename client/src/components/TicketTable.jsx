@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
-import { Card, EmptyState, formatDate, MajorIncidentBadge, PriorityBadge, SeverityBadge, StatusBadge } from "./ui";
+import { Card, EmptyState, formatDate, MajorIncidentBadge, PriorityBadge, SeverityBadge, SlaBadge, SlaCountdown, StatusBadge } from "./ui";
 
 export default function TicketTable({
   tickets,
@@ -35,6 +35,7 @@ export default function TicketTable({
                   {ticket.severity && <SeverityBadge severity={ticket.severity} />}
                   <StatusBadge status={ticket.status} />
                   <PriorityBadge priority={ticket.priority} />
+                  {ticket.slaSnapshot && <SlaBadge status={ticket.slaSnapshot.overallStatus} />}
                 </div>
                 <span className="text-xs text-slate-500">{formatDate(ticket.updatedAt)}</span>
               </div>
@@ -52,6 +53,7 @@ export default function TicketTable({
               <th className="px-5 py-3.5">Category</th>
               <th className="px-5 py-3.5">Priority</th>
               <th className="px-5 py-3.5">Status</th>
+              <th className="px-5 py-3.5">SLA</th>
               <th className="px-5 py-3.5">Created</th>
               <th className="px-5 py-3.5 text-right">Action</th>
             </tr>
@@ -79,6 +81,21 @@ export default function TicketTable({
                     </div>
                   </td>
                   <td className="px-5 py-4"><StatusBadge status={ticket.status} /></td>
+                  <td className="px-5 py-4">
+                    {ticket.slaSnapshot ? (
+                      <div className="flex flex-col items-start gap-1">
+                        <SlaBadge status={ticket.slaSnapshot.overallStatus} />
+                        <SlaCountdown
+                          metric={ticket.slaSnapshot.resolution}
+                          evaluatedAt={ticket.slaSnapshot.evaluatedAt}
+                          isPaused={ticket.slaSnapshot.isPaused}
+                          compact
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDate(ticket.createdAt || ticket.updatedAt)}</td>
                   <td className="px-5 py-4 text-right">
                     <Link to={detailsPath} aria-label={`Open ${ticket.ticketNumber}`} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">

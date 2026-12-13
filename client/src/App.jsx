@@ -23,6 +23,7 @@ const CreateIncidentPage = lazy(() => import("./pages/IncidentPages").then((modu
 const CatalogPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogPage })));
 const CatalogRequestPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogRequestPage })));
 const ServiceRequestsPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.ServiceRequestsPage })));
+const SlaManagementPage = lazy(() => import("./pages/SlaPages").then((module) => ({ default: module.SlaManagementPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -59,6 +60,7 @@ function AppRoutes() {
             <Route path="/admin/requests" element={<ServiceRequestsPage admin />} />
             <Route path="/admin/tickets" element={<TicketListPage admin />} />
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
+            <Route path="/admin/sla" element={<SlaManagementPage />} />
             <Route path="/admin/users" element={<UserManagementPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />
             <Route path="/admin/profile" element={<ProfilePage />} />

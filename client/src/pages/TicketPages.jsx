@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, Pencil, RotateCcw, Send, ShieldCheck, Unlink, UserRound, X, XCircle } from "lucide-react";
+import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, PauseCircle, Pencil, PlayCircle, RotateCcw, Send, ShieldCheck, Timer, Unlink, UserRound, X, XCircle } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
+import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, SlaBadge, SlaCountdown, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
@@ -32,6 +32,10 @@ const activityLabels = {
   approval_requested: "Approval requested",
   approved: "Request approved",
   rejected: "Request rejected",
+  sla_warning: "SLA warning triggered",
+  sla_breached: "SLA target breached",
+  sla_paused: "SLA clock paused",
+  sla_resumed: "SLA clock resumed",
   commented: "Comment added",
 };
 
@@ -212,6 +216,28 @@ export function TicketListPage({ admin = false }) {
         </div>
       </div>
       <span className="sr-only" aria-live="polite">{loading ? "Loading" : `${tickets.length} tickets loaded`}</span>
+      {slaPauseOpen && (
+        <Modal title="Pause SLA clock" onClose={() => !saving && setSlaPauseOpen(false)} disableClose={saving}>
+          <form onSubmit={pauseSla} className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Pause the SLA timer while awaiting customer feedback or external vendor action. Remaining budget is preserved until resumed.
+            </p>
+            <Field
+              label="Pause reason"
+              value={slaPauseReason}
+              onChange={(event) => setSlaPauseReason(event.target.value)}
+              minLength={3}
+              maxLength={200}
+              placeholder="e.g. Waiting for requester confirmation"
+              required
+            />
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setSlaPauseOpen(false)} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving} disabled={saving || slaPauseReason.trim().length < 3}>Pause SLA</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }
@@ -239,6 +265,28 @@ export function CreateTicketPage() {
       <Card className="max-w-3xl p-5 sm:p-7">
         <TicketForm allowPriority onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
       </Card>
+      {slaPauseOpen && (
+        <Modal title="Pause SLA clock" onClose={() => !saving && setSlaPauseOpen(false)} disableClose={saving}>
+          <form onSubmit={pauseSla} className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Pause the SLA timer while awaiting customer feedback or external vendor action. Remaining budget is preserved until resumed.
+            </p>
+            <Field
+              label="Pause reason"
+              value={slaPauseReason}
+              onChange={(event) => setSlaPauseReason(event.target.value)}
+              minLength={3}
+              maxLength={200}
+              placeholder="e.g. Waiting for requester confirmation"
+              required
+            />
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setSlaPauseOpen(false)} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving} disabled={saving || slaPauseReason.trim().length < 3}>Pause SLA</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }
@@ -270,6 +318,8 @@ export function TicketDetailPage({ admin = false }) {
   const [approvalNote, setApprovalNote] = useState("");
   const [resolutionDetails, setResolutionDetails] = useState("");
   const [pendingResolve, setPendingResolve] = useState(false);
+  const [slaPauseOpen, setSlaPauseOpen] = useState(false);
+  const [slaPauseReason, setSlaPauseReason] = useState("");
   const detailBase = admin ? "/admin/tickets" : "/app/tickets";
   const canEdit = ticket && (admin || (ticket.createdBy?._id === user._id && ticket.status === "Open"));
 
@@ -509,6 +559,38 @@ export function TicketDetailPage({ admin = false }) {
       setTicket(data.data.ticket);
       setApprovalNote("");
       notify(`Service request ${decision.toLowerCase()}`);
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const pauseSla = async (event) => {
+    event.preventDefault();
+    if (slaPauseReason.trim().length < 3) return;
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/tickets/${id}/sla/pause`, { reason: slaPauseReason.trim() });
+      setTicket(data.data.ticket);
+      setSlaPauseOpen(false);
+      setSlaPauseReason("");
+      notify("SLA timer paused");
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resumeSla = async () => {
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/tickets/${id}/sla/resume`);
+      setTicket(data.data.ticket);
+      notify("SLA timer resumed");
       load();
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
@@ -774,6 +856,76 @@ export function TicketDetailPage({ admin = false }) {
           </Card>
         </div>
         <aside className="min-w-0 space-y-5">
+          {ticket.slaSnapshot && (
+            <Card className="p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Timer className="h-5 w-5 text-brand-600" />
+                  <h2 className="font-semibold text-navy-950">SLA tracking</h2>
+                </div>
+                <SlaBadge status={ticket.slaSnapshot.overallStatus} />
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                {ticket.slaSnapshot.policyName} · {ticket.slaSnapshot.businessHoursEnabled ? `Business hours (${ticket.slaSnapshot.timezone})` : "24/7 calendar"}
+              </p>
+              {ticket.slaSnapshot.isPaused && (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                  <strong>Clock paused:</strong> {ticket.slaSnapshot.pauseReason || "On hold"}
+                </div>
+              )}
+              <div className="mt-4 space-y-3">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-600">First response</span>
+                    <SlaBadge status={ticket.slaSnapshot.response?.status} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <SlaCountdown
+                      metric={ticket.slaSnapshot.response}
+                      evaluatedAt={ticket.slaSnapshot.evaluatedAt}
+                      isPaused={ticket.slaSnapshot.isPaused}
+                    />
+                    {ticket.slaSnapshot.response?.dueAt && (
+                      <span className="text-[11px] text-slate-400">
+                        Due {new Date(ticket.slaSnapshot.response.dueAt).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-600">Resolution</span>
+                    <SlaBadge status={ticket.slaSnapshot.resolution?.status} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <SlaCountdown
+                      metric={ticket.slaSnapshot.resolution}
+                      evaluatedAt={ticket.slaSnapshot.evaluatedAt}
+                      isPaused={ticket.slaSnapshot.isPaused}
+                    />
+                    {ticket.slaSnapshot.resolution?.dueAt && (
+                      <span className="text-[11px] text-slate-400">
+                        Due {new Date(ticket.slaSnapshot.resolution.dueAt).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              {admin && ["Open", "In Progress"].includes(ticket.status) && ticket.approvalStatus !== "Pending Approval" && (
+                <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+                  {ticket.slaSnapshot.isPaused ? (
+                    <Button variant="secondary" className="min-h-8 px-3 py-1 text-xs" disabled={saving} onClick={resumeSla}>
+                      <PlayCircle className="h-3.5 w-3.5" /> Resume SLA
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" className="min-h-8 px-3 py-1 text-xs" disabled={saving} onClick={() => setSlaPauseOpen(true)}>
+                      <PauseCircle className="h-3.5 w-3.5" /> Pause SLA
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
           <Card className="p-5">
             <div className="flex items-center gap-2"><Clock3 className="h-5 w-5 text-brand-600" /><h2 className="font-semibold text-navy-950">Activity history</h2></div>
             <div className="mt-5 space-y-0">
@@ -867,6 +1019,28 @@ export function TicketDetailPage({ admin = false }) {
             <div className="flex justify-end gap-3">
               <Button variant="secondary" onClick={() => setLinkOpen(false)} disabled={saving}>Close</Button>
               {linkCandidates.length > 0 && <Button type="submit" loading={saving} disabled={saving || !selectedRelatedId}>Link incident</Button>}
+            </div>
+          </form>
+        </Modal>
+      )}
+      {slaPauseOpen && (
+        <Modal title="Pause SLA clock" onClose={() => !saving && setSlaPauseOpen(false)} disableClose={saving}>
+          <form onSubmit={pauseSla} className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Pause the SLA timer while awaiting customer feedback or external vendor action. Remaining budget is preserved until resumed.
+            </p>
+            <Field
+              label="Pause reason"
+              value={slaPauseReason}
+              onChange={(event) => setSlaPauseReason(event.target.value)}
+              minLength={3}
+              maxLength={200}
+              placeholder="e.g. Waiting for requester confirmation"
+              required
+            />
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setSlaPauseOpen(false)} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving} disabled={saving || slaPauseReason.trim().length < 3}>Pause SLA</Button>
             </div>
           </form>
         </Modal>

@@ -6,6 +6,7 @@ const Notification = require("../models/Notification");
 const { sendSuccess, recordActivity } = require("../utils/responses");
 const { severityFromPriority } = require("../services/incidentService");
 const { ensureDefaultCatalog, validateAndSanitizeCustomFields } = require("../services/catalogService");
+const { getPolicyMap, getPolicyForPriority, attachSlaSnapshot, applyTicketSlaSync } = require("../services/slaService");
 
 const httpError = (message, statusCode, details) =>
   Object.assign(new Error(message), { statusCode, ...(details ? { details } : {}) });
@@ -136,6 +137,7 @@ async function submitServiceRequest(req, res) {
     createdBy: req.user._id,
   });
 
+  await applyTicketSlaSync(ticket);
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -143,7 +145,8 @@ async function submitServiceRequest(req, res) {
     newValue: `${ticket.ticketNumber} · ${item.title}`,
   });
   if (item.approvalRequired) {
-    await recordActivity({
+    await applyTicketSlaSync(ticket);
+  await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "approval_requested",
@@ -159,7 +162,8 @@ async function submitServiceRequest(req, res) {
 
   await ticket.populate("createdBy", "name email role");
   await ticket.populate("catalogItem", "title category approvalRequired estimatedFulfillment");
-  return sendSuccess(res, { ticket }, 201);
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) }, 201);
 }
 
 async function listServiceRequests(req, res) {
@@ -177,7 +181,7 @@ async function listServiceRequests(req, res) {
     filter.$or = [{ title: regex }, { description: regex }, { ticketNumber: regex }];
   }
 
-  const [tickets, total] = await Promise.all([
+  const [tickets, total, policyMap] = await Promise.all([
     Ticket.find(filter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -186,9 +190,15 @@ async function listServiceRequests(req, res) {
       .populate("assignedTo", "name email")
       .populate("catalogItem", "title category approvalRequired"),
     Ticket.countDocuments(filter),
+    getPolicyMap(),
   ]);
 
-  return sendSuccess(res, { tickets }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
+  return sendSuccess(res, { tickets: tickets.map((t) => attachSlaSnapshot(t, policyMap)) }, 200, {
+    page,
+    limit,
+    total,
+    pages: Math.ceil(total / limit),
+  });
 }
 
 async function decideServiceApproval(req, res) {
@@ -215,10 +225,16 @@ async function decideServiceApproval(req, res) {
     ticket.status = "In Progress";
   } else if (decision === "Rejected") {
     ticket.status = "Closed";
+    ticket.closedAt = new Date();
     ticket.resolutionDetails = `Request rejected: ${note.trim()}`;
   }
 
-  await ticket.save();
+  await applyTicketSlaSync(ticket, {
+    actor: req.user,
+    recordFirstResponse: true,
+    resume: decision === "Approved",
+  });
+  await applyTicketSlaSync(ticket);
   await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
@@ -243,7 +259,8 @@ async function decideServiceApproval(req, res) {
     .populate("approvedBy", "name email")
     .populate("catalogItem", "title category approvalRequired estimatedFulfillment");
 
-  return sendSuccess(res, { ticket: populated });
+  const policy = await getPolicyForPriority(populated.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
 }
 
 module.exports = {

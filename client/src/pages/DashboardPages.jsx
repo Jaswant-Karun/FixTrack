@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, Clock3, Plus, TicketCheck, Users } from "lucide-react";
+import { Activity, AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, Clock3, Plus, TicketCheck, Timer, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Cell,
@@ -8,7 +8,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { Card, DashboardSkeleton, EmptyState, ErrorState, MajorIncidentBadge, PageHeader, SeverityBadge, formatDate } from "../components/ui";
+import { Card, DashboardSkeleton, EmptyState, ErrorState, MajorIncidentBadge, PageHeader, SeverityBadge, SlaBadge, SlaCountdown, formatDate } from "../components/ui";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
@@ -178,6 +178,7 @@ export function AdminDashboard() {
   ];
   const criticalAlerts = data.criticalAlerts || [];
   const majorIncidents = data.majorIncidents || [];
+  const slaAlerts = data.slaAlerts || [];
 
   return (
     <>
@@ -220,6 +221,39 @@ export function AdminDashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         {metrics.map(([label, value, icon, tone]) => <MetricCard key={label} label={label} value={value} icon={icon} tone={tone} />)}
       </div>
+      {slaAlerts.length > 0 && (
+        <Card className="mt-7 border-amber-200 bg-amber-50/40 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Timer className="h-5 w-5 text-amber-700" />
+              <h2 className="font-semibold text-navy-950">
+                SLA attention required ({data.summary.slaBreached || 0} breached · {data.summary.slaAtRisk || 0} at risk)
+              </h2>
+            </div>
+            <Link to="/admin/sla" className="text-xs font-semibold text-brand-700 hover:underline">Open SLA console</Link>
+          </div>
+          <div className="mt-4 divide-y divide-amber-100 rounded-xl border border-amber-200 bg-white">
+            {slaAlerts.map((item) => (
+              <Link
+                key={item._id}
+                to={`/admin/tickets/${item._id}`}
+                className="flex flex-col justify-between gap-2 px-4 py-3 transition hover:bg-amber-50/40 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-navy-950">{item.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {item.ticketNumber} · {item.priority} · {item.assignedTo?.name ? `Owner: ${item.assignedTo.name}` : "Unassigned"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <SlaBadge status={item.slaSnapshot?.overallStatus} />
+                  <SlaCountdown metric={item.slaSnapshot?.resolution} evaluatedAt={item.slaSnapshot?.evaluatedAt} compact />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
       <Card className="mt-7 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

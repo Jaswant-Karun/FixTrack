@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { LoaderCircle, Search, X } from "lucide-react";
 
 export function Button({ children, variant = "primary", className = "", type = "button", loading = false, ...props }) {
@@ -121,6 +121,90 @@ export function ApprovalBadge({ approvalStatus }) {
   return (
     <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${styles[approvalStatus] || styles["Pending Approval"]}`}>
       {approvalStatus}
+    </span>
+  );
+}
+
+export function formatDurationMs(ms) {
+  if (ms === null || ms === undefined || Number.isNaN(Number(ms))) return "—";
+  const abs = Math.abs(Number(ms));
+  if (abs < 60_000) return "< 1m";
+  const totalMinutes = Math.round(abs / 60_000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const mins = totalMinutes % 60;
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  return `${mins}m`;
+}
+
+export function SlaBadge({ status }) {
+  if (!status) return null;
+  const styles = {
+    "On Track": "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+    Met: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+    "At Risk": "bg-amber-50 text-amber-800 ring-amber-600/25",
+    Breached: "bg-red-50 text-red-700 ring-red-600/25",
+    Paused: "bg-slate-100 text-slate-700 ring-slate-500/20",
+    Stopped: "bg-slate-100 text-slate-600 ring-slate-400/20",
+  };
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${styles[status] || styles["On Track"]}`}>
+      {status}
+    </span>
+  );
+}
+
+export function SlaCountdown({ metric, evaluatedAt, isPaused = false, compact = false }) {
+  const [tickNow, setTickNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!metric || isPaused || ["Met", "Stopped", "Paused"].includes(metric.status) || !metric.dueAt) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => setTickNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [metric, isPaused]);
+
+  if (!metric) return null;
+  if (metric.status === "Met") {
+    return (
+      <span className="text-xs font-medium text-emerald-700">
+        {compact ? `Met (${formatDurationMs(metric.elapsedMs)})` : `Met in ${formatDurationMs(metric.elapsedMs)}`}
+      </span>
+    );
+  }
+  if (metric.status === "Stopped") {
+    return <span className="text-xs font-medium text-slate-500">Stopped</span>;
+  }
+  if (isPaused || metric.status === "Paused") {
+    return (
+      <span className="text-xs font-medium text-slate-600">
+        Paused · {formatDurationMs(Math.max(0, metric.remainingMs))} left
+      </span>
+    );
+  }
+
+  let displayRemainingMs = metric.remainingMs;
+  if (evaluatedAt && typeof metric.remainingMs === "number") {
+    const serverTime = new Date(evaluatedAt).getTime();
+    if (Number.isFinite(serverTime)) {
+      const elapsedSinceSnapshot = Math.max(0, tickNow - serverTime);
+      displayRemainingMs = metric.remainingMs - elapsedSinceSnapshot;
+    }
+  }
+
+  if (metric.status === "Breached" || displayRemainingMs < 0) {
+    return (
+      <span className="text-xs font-semibold text-red-700">
+        {compact ? `-${formatDurationMs(displayRemainingMs)}` : `Overdue by ${formatDurationMs(displayRemainingMs)}`}
+      </span>
+    );
+  }
+
+  return (
+    <span className={`text-xs font-semibold ${metric.status === "At Risk" ? "text-amber-800" : "text-slate-700"}`}>
+      {compact ? `${formatDurationMs(displayRemainingMs)} left` : `${formatDurationMs(displayRemainingMs)} remaining`}
     </span>
   );
 }
