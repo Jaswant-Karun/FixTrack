@@ -243,6 +243,7 @@ async function decideServiceApproval(req, res) {
     previousValue: "Pending Approval",
     newValue: note.trim() ? `${decision} · ${note.trim()}` : decision,
   });
+  const notificationNote = note.trim().length > 160 ? `${note.trim().slice(0, 157)}...` : note.trim();
   if (ticket.status !== previousStatus) {
     await notifyUsers({
       recipients: [ticket.createdBy, ticket.assignedTo],
@@ -259,8 +260,8 @@ async function decideServiceApproval(req, res) {
     recipients: [ticket.createdBy],
     type: decision === "Approved" ? "request_approved" : "request_rejected",
     title: `${ticket.ticketNumber} ${decision.toLowerCase()}`,
-    message: note.trim()
-      ? `Your service request "${ticket.title}" was ${decision.toLowerCase()}: ${note.trim()}`
+    message: notificationNote
+      ? `Your service request "${ticket.title}" was ${decision.toLowerCase()}: ${notificationNote}`
       : `Your service request "${ticket.title}" was ${decision.toLowerCase()}.`,
     ticketId: ticket._id,
     eventKey: `request-decision:${approvalActivity._id}`,

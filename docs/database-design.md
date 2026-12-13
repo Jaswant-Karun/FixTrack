@@ -77,6 +77,7 @@ User (1) ────< receives (recipient) ── (N) Notification
 | `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |
 | `author` | ObjectId | `ref: "User"`, `required` | Derived from authenticated user |
 | `content` | String | `required`, `trim`, `minlength: 1`, `maxlength: 3000` | Message body |
+| `mentions` | `[ObjectId]` | `ref: "User"` | Ticket participants or support-team members explicitly mentioned |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
 
 - **Index**: `{ ticket: 1, createdAt: 1 }` supports chronological conversation reads.
