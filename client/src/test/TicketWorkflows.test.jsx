@@ -6,6 +6,9 @@ import { AuthProvider } from "../context/AuthContext";
 import { ToastProvider } from "../context/ToastContext";
 import { CreateTicketPage, TicketDetailPage, TicketListPage } from "../pages/TicketPages";
 import { AnalyticsPage, UserManagementPage } from "../pages/AdminPages";
+import { ProfilePage } from "../pages/ProfilePage";
+import { RequireAuth } from "../components/ProtectedRoutes";
+import AppLayout from "../layouts/AppLayout";
 import { AdminDashboard, UserDashboard } from "../pages/DashboardPages";
 
 const { get, post, put, patch, del } = vi.hoisted(() => ({
@@ -20,7 +23,14 @@ vi.mock("../services/api", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    default: { get, post, put, patch, delete: del },
+    default: {
+      get,
+      post,
+      put,
+      patch,
+      delete: del,
+      interceptors: { response: { use: vi.fn() } },
+    },
   };
 });
 
@@ -587,5 +597,106 @@ describe("ticket and admin frontend workflows", () => {
     await user.click(screen.getByRole("button", { name: "Apply range" }));
 
     expect(await screen.findByText("3.2 hrs")).toBeInTheDocument();
+  });
+
+  it("allows editing an open ticket and updating user profile", async () => {
+    const user = userEvent.setup();
+    let currentTitle = "Initial laptop issue";
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets/t-edit") {
+        return Promise.resolve({
+          data: {
+            data: {
+              ticket: {
+                _id: "t-edit",
+                ticketNumber: "FT-EDIT1",
+                title: currentTitle,
+                description: "Laptop trackpad intermittently freezes during work.",
+                category: "Hardware",
+                priority: "Medium",
+                status: "Open",
+                createdBy: memberUser,
+                createdAt: "2026-12-10T10:00:00.000Z",
+                updatedAt: "2026-12-10T10:00:00.000Z",
+              },
+            },
+          },
+        });
+      }
+      if (url === "/tickets/t-edit/comments") return Promise.resolve({ data: { data: { comments: [] } } });
+      if (url === "/tickets/t-edit/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    put.mockImplementation((_url, body) => {
+      currentTitle = body.title;
+      return Promise.resolve({
+        data: {
+          data: {
+            ticket: {
+              _id: "t-edit",
+              ticketNumber: "FT-EDIT1",
+              title: body.title,
+              description: body.description,
+              category: body.category,
+              priority: "Medium",
+              status: "Open",
+              createdBy: memberUser,
+              createdAt: "2026-12-10T10:00:00.000Z",
+              updatedAt: "2026-12-10T10:05:00.000Z",
+            },
+          },
+        },
+      });
+    });
+    patch.mockResolvedValue({
+      data: { data: { user: { ...memberUser, name: "Avery Updated" } } },
+    });
+
+    const editMount = renderWithProviders(
+      <Routes>
+        <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { initialEntries: ["/app/tickets/t-edit"] },
+    );
+
+    expect(await screen.findByRole("heading", { name: "Initial laptop issue" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Edit/i }));
+    const titleInput = screen.getByLabelText("Title");
+    await user.clear(titleInput);
+    await user.type(titleInput, "Updated trackpad hardware issue");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/tickets/t-edit", {
+      title: "Updated trackpad hardware issue",
+      description: "Laptop trackpad intermittently freezes during work.",
+      category: "Hardware",
+    }));
+    expect(await screen.findByRole("heading", { name: "Updated trackpad hardware issue" })).toBeInTheDocument();
+
+    editMount.unmount();
+    renderWithProviders(
+      <Routes>
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route path="/app/profile" element={<ProfilePage />} />
+            <Route path="/app/tickets" element={<h1>Tickets navigation target</h1>} />
+          </Route>
+        </Route>
+      </Routes>,
+      { initialEntries: ["/app/profile"] },
+    );
+
+    const nameInput = await screen.findByLabelText("Full name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Avery Updated");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/auth/profile", {
+      name: "Avery Updated",
+      email: "avery@example.com",
+    }));
+
+    await user.click(screen.getAllByRole("link", { name: "My tickets" })[0]);
+    expect(await screen.findByRole("heading", { name: "Tickets navigation target" })).toBeInTheDocument();
   });
 });

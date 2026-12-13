@@ -706,4 +706,38 @@ describe("ticket workflows", () => {
     expect(ranged.body.data.summary.total).toBe(1);
     expect(badRange.status).toBe(422);
   });
+
+  it("enforces security headers, payload size limits, NoSQL-injection rejection, and safe regex search", async () => {
+    const owner = await createUser();
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    await createTicket(owner, { title: "Normal network ticket" });
+
+    const health = await request(app).get("/api/health");
+    const nosqlLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: { $gt: "" }, password: { $gt: "" } });
+    const oversized = await request(app)
+      .post("/api/tickets")
+      .set("Cookie", ownerCookie)
+      .send({
+        title: "Oversized body test",
+        description: "x".repeat(25 * 1024),
+        category: "Other",
+      });
+    const regexSearch = await request(app)
+      .get("/api/tickets")
+      .set("Cookie", ownerCookie)
+      .query({ search: ".*+?^${}()|[]" });
+
+    expect(health.headers["x-powered-by"]).toBeUndefined();
+    expect(health.headers["x-content-type-options"]).toBe("nosniff");
+    expect(nosqlLogin.status).toBe(422);
+    expect(oversized.status).toBe(413);
+    expect(regexSearch.status).toBe(200);
+    expect(regexSearch.body.data.tickets).toHaveLength(0);
+  });
 });

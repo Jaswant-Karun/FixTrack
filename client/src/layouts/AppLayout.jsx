@@ -21,7 +21,7 @@ export default function AppLayout() {
   const notify = useToast();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const isAdmin = user.role === "ADMIN";
+  const isAdmin = user?.role === "ADMIN";
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -31,6 +31,8 @@ export default function AppLayout() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
+
+  if (!user) return null;
   const links = isAdmin
     ? [
         { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
