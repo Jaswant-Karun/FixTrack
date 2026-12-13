@@ -326,7 +326,7 @@ export default function ReportingPage() {
           downloading={downloading}
           onExport={exportCsv}
         >
-          {data?.slaCompliance?.byPriority?.length ? (
+          {data?.slaCompliance?.summary?.measured > 0 && data?.slaCompliance?.byPriority?.length ? (
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.slaCompliance.byPriority} margin={{ top: 5, right: 12, left: -20, bottom: 5 }}>

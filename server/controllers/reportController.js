@@ -204,6 +204,11 @@ function slaPipeline(filters) {
         resolutionBreached: { $sum: { $cond: [resolution.failed, 1, 0] } },
       },
     },
+    {
+      $match: {
+        $expr: { $gt: [{ $add: ["$responseMeasured", "$resolutionMeasured"] }, 0] },
+      },
+    },
     { $sort: { _id: 1 } },
   ];
 }

@@ -186,6 +186,7 @@ describe("advanced administrative reports", () => {
       resolutionBreached: 1,
       compliance: 50,
     });
+    expect(data.slaCompliance.byPriority.map((row) => row.priority)).toEqual(["Critical", "High"]);
     expect(data.priorityDistribution).toEqual([
       { priority: "Critical", count: 1 },
       { priority: "High", count: 1 },
