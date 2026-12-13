@@ -48,6 +48,7 @@ User (1) ────< receives (recipient) ── (N) Notification
 | `createdBy` | ObjectId | `ref: "User"`, `required`, `index: true` | Derived from `req.user._id` |
 | `assignedTo` | ObjectId | `ref: "User"`, `default: null`, `index: true` | Assigned `AGENT` or `ADMIN` user |
 | `team` | ObjectId | `ref: "Team"`, `default: null`, `index: true` | Optional support team; assigned staff must be a team member |
+| `followers` | `[ObjectId]` | `ref: "User"`, `default: []`, `select: false` | Authorized ticket readers following collaboration updates; identities are not included in ticket responses |
 | `resolutionDetails` | String | `trim`, `maxlength: 3000`, `default: ""` | Required when resolving |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
 
@@ -77,6 +78,7 @@ User (1) ────< receives (recipient) ── (N) Notification
 | `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |
 | `author` | ObjectId | `ref: "User"`, `required` | Derived from authenticated user |
 | `content` | String | `required`, `trim`, `minlength: 1`, `maxlength: 3000` | Message body |
+| `visibility` | String | `public` or `internal`, `default: "public"` | Internal notes are restricted to staff and omitted from user-facing comment APIs |
 | `mentions` | `[ObjectId]` | `ref: "User"` | Ticket participants or support-team members explicitly mentioned |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Automatic Mongoose timestamps |
 
@@ -87,7 +89,7 @@ User (1) ────< receives (recipient) ── (N) Notification
 | --- | --- | --- | --- |
 | `ticket` | ObjectId | `ref: "Ticket"`, `required`, `index: true` | Parent ticket |
 | `performedBy` | ObjectId | `ref: "User"`, `required` | Authenticated actor |
-| `action` | String | `enum: ["created", "updated", "priority_changed", "status_changed", "assigned", "resolved", "commented"]`, `required` | Event type |
+| `action` | String | Enumerated ticket event, required | Includes comments, internal notes, and follow/unfollow events; internal-note activity is staff-only |
 | `previousValue` | String | `default: ""` | Prior state summary |
 | `newValue` | String | `default: ""` | Updated state summary |
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Audit timestamps |

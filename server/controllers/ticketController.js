@@ -235,7 +235,10 @@ async function ticketSummary(req, res) {
     getPolicyMap(),
   ]);
   const recentActivity = accessibleTicketIds.length
-    ? await Activity.find({ ticket: { $in: accessibleTicketIds } })
+    ? await Activity.find({
+        ticket: { $in: accessibleTicketIds },
+        ...(req.user.role === "USER" ? { action: { $ne: "internal_note_added" } } : {}),
+      })
         .sort({ createdAt: -1 })
         .limit(8)
         .populate("performedBy", "name role")
@@ -270,7 +273,14 @@ async function getTicket(req, res) {
   const policy = await getPolicyForPriority(ticket.priority);
   await evaluateSingleTicketRules(ticket, policy);
   const refreshed = await loadAccessibleTicket(req.params.id, req.user);
-  return sendSuccess(res, { ticket: attachSlaSnapshot(refreshed, policy) });
+  const collaborationTicket = await Ticket.findById(req.params.id).select("+followers");
+  return sendSuccess(res, {
+    ticket: attachSlaSnapshot(refreshed, policy),
+    followState: {
+      isFollowing: collaborationTicket.followers.some((follower) => follower.toString() === userId(req.user)),
+      followerCount: collaborationTicket.followers.length,
+    },
+  });
 }
 
 async function updateTicket(req, res) {
@@ -731,6 +741,7 @@ async function listActivity(req, res) {
 async function getFollowState(req, res) {
   await loadAccessibleTicket(req.params.id, req.user);
   const ticket = await Ticket.findById(req.params.id).select("+followers");
+  if (!ticket) throw httpError("Ticket not found", 404);
   return sendSuccess(res, {
     isFollowing: ticket.followers.some((follower) => follower.toString() === userId(req.user)),
     followerCount: ticket.followers.length,
@@ -753,6 +764,7 @@ async function followTicket(req, res) {
     });
   }
   const current = ticket || (await Ticket.findById(req.params.id).select("+followers"));
+  if (!current) throw httpError("Ticket not found", 404);
   return sendSuccess(res, {
     isFollowing: true,
     followerCount: current.followers.length,
@@ -775,6 +787,7 @@ async function unfollowTicket(req, res) {
     });
   }
   const current = ticket || (await Ticket.findById(req.params.id).select("+followers"));
+  if (!current) throw httpError("Ticket not found", 404);
   return sendSuccess(res, {
     isFollowing: false,
     followerCount: current.followers.length,

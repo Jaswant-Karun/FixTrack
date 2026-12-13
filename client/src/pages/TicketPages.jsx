@@ -297,12 +297,11 @@ export function TicketDetailPage({ admin = false, agent = false }) {
     setLoading(true);
     setError("");
     try {
-      const [ticketResponse, commentsResponse, activityResponse, teamsResponse, followResponse] = await Promise.all([
+      const [ticketResponse, commentsResponse, activityResponse, teamsResponse] = await Promise.all([
         api.get(`/tickets/${id}`),
         api.get(`/tickets/${id}/comments`),
         api.get(`/tickets/${id}/activity`),
         admin ? api.get("/teams/workload") : Promise.resolve(null),
-        api.get(`/tickets/${id}/follow`),
       ]);
       const loadedTicket = ticketResponse.data.data.ticket;
       setTicket(loadedTicket);
@@ -311,8 +310,8 @@ export function TicketDetailPage({ admin = false, agent = false }) {
       setResolutionDetails(loadedTicket.resolutionDetails || "");
       setComments(commentsResponse.data.data.comments);
       setActivity(activityResponse.data.data.activity);
-      setIsFollowing(followResponse.data.data.isFollowing);
-      setFollowerCount(followResponse.data.data.followerCount);
+      setIsFollowing(ticketResponse.data.data.followState?.isFollowing || false);
+      setFollowerCount(ticketResponse.data.data.followState?.followerCount || 0);
       if (teamsResponse) {
         setSupportUsers(teamsResponse.data.data.agents);
         setTeams(teamsResponse.data.data.teams);
@@ -424,7 +423,7 @@ export function TicketDetailPage({ admin = false, agent = false }) {
       await api.post(`/tickets/${id}/comments`, { content: commentText, visibility: commentVisibility });
       setCommentText("");
       await load();
-      notify(commentVisibility === "internal" ? "Internal note added" : "Reply sent");
+      notify(commentVisibility === "internal" ? "Internal note added" : "Comment added");
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
     } finally {
@@ -660,7 +659,11 @@ export function TicketDetailPage({ admin = false, agent = false }) {
         title={ticket.title}
         description={`Created by ${ticket.createdBy?.name || "Unknown"} · ${formatDate(ticket.createdAt)}`}
         action={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-1 text-xs text-slate-500">{followerCount} {followerCount === 1 ? "follower" : "followers"}</span>
+            <Button variant="secondary" loading={followSaving} disabled={followSaving} aria-pressed={isFollowing} onClick={toggleFollow}>
+              <UserRoundPlus className="h-4 w-4" /> {isFollowing ? "Following" : "Follow"}
+            </Button>
             {canEdit && !editing && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>}
             {canReopen && <Button variant="secondary" onClick={() => setReopenOpen(true)}><RotateCcw className="h-4 w-4" /> Reopen incident</Button>}
             {canCancel && <Button variant="danger" onClick={() => setConfirmCancel(true)}><X className="h-4 w-4" /> Cancel ticket</Button>}
@@ -927,11 +930,16 @@ export function TicketDetailPage({ admin = false, agent = false }) {
             <div className="mt-5 space-y-4">
               {comments.length ? comments.map((comment) => (
                 <article key={comment._id} className="flex gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{comment.author?.name?.slice(0, 1).toUpperCase() || "?"}</div>
-                  <div className="min-w-0 flex-1 rounded-xl bg-slate-50 px-4 py-3">
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${comment.visibility === "internal" ? "bg-amber-100 text-amber-800" : "bg-brand-50 text-brand-700"}`}>{comment.author?.name?.slice(0, 1).toUpperCase() || "?"}</div>
+                  <div className={`min-w-0 flex-1 rounded-xl border px-4 py-3 ${comment.visibility === "internal" ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-slate-50"}`}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-800">{comment.author?.name || "Unknown"} <span className="ml-1 text-xs font-normal text-slate-400">{["ADMIN", "AGENT"].includes(comment.author?.role) ? "Support" : "Member"}</span></p>
-                      <time className="text-xs text-slate-400">{new Date(comment.createdAt).toLocaleString()}</time>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-slate-800">{comment.author?.name || "Unknown"} <span className="ml-1 text-xs font-normal text-slate-400">{["ADMIN", "AGENT"].includes(comment.author?.role) ? "Support" : "Member"}</span></p>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${comment.visibility === "internal" ? "bg-amber-200 text-amber-900" : "bg-white text-slate-500"}`}>
+                          {comment.visibility === "internal" ? "Internal note" : "Public reply"}
+                        </span>
+                      </div>
+                      <time className="text-xs text-slate-400" dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleString()}</time>
                     </div>
                     <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{comment.content}</p>
                   </div>
@@ -940,8 +948,20 @@ export function TicketDetailPage({ admin = false, agent = false }) {
             </div>
             {!["Closed", "Cancelled"].includes(ticket.status) && (
               <form onSubmit={addComment} className="mt-5 border-t border-slate-100 pt-5">
+                {isStaff && (
+                  <Field
+                    as="select"
+                    label="Reply visibility"
+                    value={commentVisibility}
+                    onChange={(event) => setCommentVisibility(event.target.value)}
+                    className="mb-3"
+                  >
+                    <option value="public">Public reply</option>
+                    <option value="internal">Private internal note</option>
+                  </Field>
+                )}
                 <Field as="textarea" label="Add a comment" aria-label="Add a comment" hint="Mention a ticket participant or teammate with @email to notify them." value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={3000} placeholder="Write an update or ask a question..." />
-                <div className="mt-3 flex justify-end"><Button type="submit" loading={saving} disabled={saving || !commentText.trim()}><Send className="h-4 w-4" /> Send comment</Button></div>
+                <div className="mt-3 flex justify-end"><Button type="submit" loading={saving} disabled={saving || !commentText.trim()}><Send className="h-4 w-4" /> {commentVisibility === "internal" ? "Add internal note" : "Send comment"}</Button></div>
               </form>
             )}
           </Card>

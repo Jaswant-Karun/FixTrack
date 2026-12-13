@@ -333,6 +333,92 @@ describe("ticket workflows", () => {
     expect(deniedAssign.status).toBe(403);
   });
 
+  it("keeps internal notes and their activity out of user APIs and limits private-note mentions to staff", async () => {
+    const owner = await createUser();
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const agent = await createUser({ role: "AGENT", name: "Assigned Agent" });
+    const agentCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: agent.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const ticket = await createTicket(owner);
+    await Ticket.updateOne({ _id: ticket.id }, { assignedTo: agent._id });
+
+    const publicComment = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie)
+      .send({ content: "Customer-visible update" });
+    const rejectedPrivateNote = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie)
+      .send({ content: "Should not be accepted", visibility: "internal" });
+    const internalNote = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", adminCookie)
+      .send({
+        content: "Private troubleshooting details",
+        visibility: "internal",
+        mentions: [agent.id],
+      });
+    const userComments = await request(app)
+      .get(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie);
+    const staffComments = await request(app)
+      .get(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", adminCookie);
+    const userActivity = await request(app)
+      .get(`/api/tickets/${ticket.id}/activity`)
+      .set("Cookie", ownerCookie);
+    const userDashboard = await request(app).get("/api/tickets/summary").set("Cookie", ownerCookie);
+    const userNotifications = await request(app).get("/api/notifications").set("Cookie", ownerCookie);
+    const agentNotifications = await request(app).get("/api/notifications").set("Cookie", agentCookie);
+
+    expect(publicComment.status).toBe(201);
+    expect(rejectedPrivateNote.status).toBe(403);
+    expect(internalNote.status).toBe(201);
+    expect(internalNote.body.data.comment.visibility).toBe("internal");
+    expect(userComments.body.data.comments.map((item) => item.content)).toEqual(["Customer-visible update"]);
+    expect(staffComments.body.data.comments.map((item) => item.visibility)).toEqual(["public", "internal"]);
+    expect(userActivity.body.data.activity.map((item) => item.action)).not.toContain("internal_note_added");
+    expect(userDashboard.body.data.recentActivity.map((item) => item.action)).not.toContain("internal_note_added");
+    expect(userNotifications.body.data.notifications).toHaveLength(0);
+    expect(agentNotifications.body.data.notifications.map((item) => item.type)).toEqual(
+      expect.arrayContaining(["new_comment", "mention"]),
+    );
+    expect(agentNotifications.body.data.notifications.find((item) => item.type === "new_comment").message)
+      .not.toContain("Private troubleshooting details");
+  });
+
+  it("allows ticket readers to follow and unfollow without exposing the follower list", async () => {
+    const owner = await createUser();
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const ticket = await createTicket(owner);
+
+    const before = await request(app).get(`/api/tickets/${ticket.id}/follow`).set("Cookie", ownerCookie);
+    const followed = await request(app).post(`/api/tickets/${ticket.id}/follow`).set("Cookie", ownerCookie);
+    const followedAgain = await request(app).post(`/api/tickets/${ticket.id}/follow`).set("Cookie", ownerCookie);
+    const ticketResponse = await request(app).get(`/api/tickets/${ticket.id}`).set("Cookie", ownerCookie);
+    const unfollowed = await request(app).delete(`/api/tickets/${ticket.id}/follow`).set("Cookie", ownerCookie);
+    const activity = await request(app).get(`/api/tickets/${ticket.id}/activity`).set("Cookie", ownerCookie);
+
+    expect(before.body.data).toEqual({ isFollowing: false, followerCount: 0 });
+    expect(followed.body.data).toEqual({ isFollowing: true, followerCount: 1 });
+    expect(followedAgain.body.data).toEqual({ isFollowing: true, followerCount: 1 });
+    expect(ticketResponse.body.data.ticket.followers).toBeUndefined();
+    expect(unfollowed.body.data).toEqual({ isFollowing: false, followerCount: 0 });
+    expect(activity.body.data.activity.filter((item) => item.action === "followed")).toHaveLength(1);
+    expect(activity.body.data.activity.filter((item) => item.action === "unfollowed")).toHaveLength(1);
+  });
+
   it("supports category filtering, pagination, and severity-ordered priority sorting", async () => {
     const owner = await createUser();
     await createTicket(owner, { title: "Low priority software request", category: "Software", priority: "Low" });

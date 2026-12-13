@@ -291,7 +291,10 @@ describe("ticket and admin frontend workflows", () => {
     expect(await screen.findByText("Cannot reach VPN")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Add a comment"), "Still happening on Wi-Fi.");
     await user.click(screen.getByRole("button", { name: /Send comment/i }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/tickets/t1/comments", { content: "Still happening on Wi-Fi." }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tickets/t1/comments", {
+      content: "Still happening on Wi-Fi.",
+      visibility: "public",
+    }));
 
     await user.click(screen.getByRole("button", { name: /Cancel ticket/i }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -493,6 +496,7 @@ describe("ticket and admin frontend workflows", () => {
         const created = {
           _id: "c-new",
           content: body.content,
+          visibility: body.visibility,
           author: memberUser,
           createdAt: "2026-12-10T10:05:00.000Z",
         };
