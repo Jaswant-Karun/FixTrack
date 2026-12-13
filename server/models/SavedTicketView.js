@@ -27,7 +27,7 @@ const savedFiltersSchema = new mongoose.Schema(
 
 const savedTicketViewSchema = new mongoose.Schema(
   {
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     name: { type: String, required: true, trim: true, minlength: 2, maxlength: 60 },
     nameKey: { type: String, required: true, trim: true, lowercase: true },
     filters: { type: savedFiltersSchema, required: true, default: () => ({}) },

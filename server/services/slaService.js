@@ -559,7 +559,9 @@ function computeTicketSlaSnapshot(ticket, policyInput = null, nowInput = new Dat
 
 function attachSlaSnapshot(ticket, policyMapOrPolicy = null, now = new Date()) {
   if (!ticket) return ticket;
-  const plain = typeof ticket.toObject === "function" ? ticket.toObject() : { ...ticket };
+  const plain = typeof ticket.toObject === "function"
+    ? ticket.toObject({ flattenMaps: true })
+    : { ...ticket };
   const policy =
     policyInputFromMap(policyMapOrPolicy, plain.priority);
   plain.slaSnapshot = computeTicketSlaSnapshot(plain, policy, now);
