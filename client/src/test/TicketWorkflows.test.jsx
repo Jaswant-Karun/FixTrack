@@ -476,7 +476,8 @@ describe("ticket and admin frontend workflows", () => {
     );
 
     expect(await screen.findByText("Ticket created")).toBeInTheDocument();
-    expect(screen.getAllByText("FT-PERSIST")).toHaveLength(2);
+    expect(screen.getByText("Incident · FT-PERSIST")).toBeInTheDocument();
+    expect(screen.getByText("FT-PERSIST")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Add a comment"), "Attached certificate serial number.");
     await user.click(screen.getByRole("button", { name: /Send comment/i }));

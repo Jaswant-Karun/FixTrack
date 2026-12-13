@@ -8,6 +8,7 @@ const ticketTypes = ["Incident", "Service Request"];
 const severities = ["SEV-1", "SEV-2", "SEV-3", "SEV-4"];
 const impactLevels = ["Low", "Medium", "High", "Critical"];
 const urgencyLevels = ["Low", "Medium", "High", "Critical"];
+const approvalStatuses = ["Not Required", "Pending Approval", "Approved", "Rejected"];
 
 const ticketSchema = new mongoose.Schema(
   {
@@ -30,6 +31,13 @@ const ticketSchema = new mongoose.Schema(
     reopenedCount: { type: Number, min: 0, default: 0 },
     reopenedAt: { type: Date, default: null },
     relatedIncidents: [{ type: mongoose.Schema.Types.ObjectId, ref: "Ticket" }],
+    catalogItem: { type: mongoose.Schema.Types.ObjectId, ref: "CatalogItem", default: null, index: true },
+    serviceCategory: { type: String, trim: true, maxlength: 80, default: "" },
+    customFields: { type: Map, of: String, default: {} },
+    approvalStatus: { type: String, enum: approvalStatuses, default: "Not Required", index: true },
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    approvedAt: { type: Date, default: null },
+    approvalNote: { type: String, trim: true, maxlength: 500, default: "" },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     resolutionDetails: { type: String, trim: true, maxlength: 3000, default: "" },
@@ -61,4 +69,5 @@ module.exports = {
   severities,
   impactLevels,
   urgencyLevels,
+  approvalStatuses,
 };

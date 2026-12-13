@@ -20,6 +20,9 @@ const UserManagementPage = lazy(() => import("./pages/AdminPages").then((module)
 const AnalyticsPage = lazy(() => import("./pages/AdminPages").then((module) => ({ default: module.AnalyticsPage })));
 const IncidentsPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.IncidentsPage })));
 const CreateIncidentPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.CreateIncidentPage })));
+const CatalogPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogPage })));
+const CatalogRequestPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogRequestPage })));
+const ServiceRequestsPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.ServiceRequestsPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -40,6 +43,9 @@ function AppRoutes() {
             <Route path="/app" element={<UserDashboard />} />
             <Route path="/app/incidents" element={<IncidentsPage />} />
             <Route path="/app/incidents/new" element={<CreateIncidentPage />} />
+            <Route path="/app/catalog" element={<CatalogPage />} />
+            <Route path="/app/catalog/:id" element={<CatalogRequestPage />} />
+            <Route path="/app/requests" element={<ServiceRequestsPage />} />
             <Route path="/app/tickets" element={<TicketListPage />} />
             <Route path="/app/tickets/new" element={<CreateTicketPage />} />
             <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
@@ -48,6 +54,9 @@ function AppRoutes() {
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/incidents" element={<IncidentsPage admin />} />
+            <Route path="/admin/catalog" element={<CatalogPage admin />} />
+            <Route path="/admin/catalog/:id" element={<CatalogRequestPage admin />} />
+            <Route path="/admin/requests" element={<ServiceRequestsPage admin />} />
             <Route path="/admin/tickets" element={<TicketListPage admin />} />
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
             <Route path="/admin/users" element={<UserManagementPage />} />

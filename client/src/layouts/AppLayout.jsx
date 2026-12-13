@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertOctagon,
   BarChart3,
+  Bell,
   CircleHelp,
   ClipboardList,
+  FileCheck2,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -16,28 +19,79 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import api from "../services/api";
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const notify = useToast();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const isAdmin = user?.role === "ADMIN";
 
+  const loadNotifications = useCallback(async () => {
+    if (!user) return;
+    try {
+      const response = await api.get("/notifications");
+      if (response?.data?.data) {
+        setNotifications(response.data.data.notifications || []);
+        setUnreadCount(response.data.data.unreadCount || 0);
+      }
+    } catch {
+      // Ignore transient notification fetch errors in header
+    }
+  }, [user]);
+
   useEffect(() => {
-    if (!menuOpen) return undefined;
+    loadNotifications();
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!menuOpen && !notifOpen) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        setNotifOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menuOpen]);
+  }, [menuOpen, notifOpen]);
 
   if (!user) return null;
+
+  const markNotificationRead = async (item) => {
+    try {
+      if (!item.isRead) {
+        await api.patch(`/notifications/${item._id}/read`);
+        setNotifications((prev) => prev.map((n) => (n._id === item._id ? { ...n, isRead: true } : n)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+      }
+    } catch {
+      // Ignore
+    }
+    setNotifOpen(false);
+    if (item.link) navigate(item.link);
+  };
+
+  const markAllRead = async () => {
+    try {
+      await api.patch("/notifications/read-all");
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch {
+      // Ignore
+    }
+  };
+
   const links = isAdmin
     ? [
         { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
         { to: "/admin/incidents", label: "Incidents", icon: AlertOctagon },
+        { to: "/admin/catalog", label: "Service Catalog", icon: Layers },
+        { to: "/admin/requests", label: "Service Requests", icon: FileCheck2 },
         { to: "/admin/tickets", label: "All tickets", icon: ClipboardList },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
@@ -46,6 +100,8 @@ export default function AppLayout() {
     : [
         { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
         { to: "/app/incidents", label: "Incidents", icon: AlertOctagon },
+        { to: "/app/catalog", label: "Service Catalog", icon: Layers },
+        { to: "/app/requests", label: "Service Requests", icon: FileCheck2 },
         { to: "/app/tickets", label: "My tickets", icon: ClipboardList },
         { to: "/app/tickets/new", label: "New request", icon: Plus },
         { to: "/app/profile", label: "My profile", icon: Settings },
@@ -133,6 +189,48 @@ export default function AppLayout() {
             {isAdmin ? "Service operations" : "Your service workspace"}
           </div>
           <div className="ml-auto flex items-center gap-3">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                aria-label="Notifications"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100"
+              >
+                <Bell className="h-5 w-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-semibold text-navy-950">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button type="button" onClick={markAllRead} className="text-xs font-semibold text-brand-700 hover:underline">
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                    {notifications.length ? notifications.map((item) => (
+                      <button
+                        key={item._id}
+                        type="button"
+                        onClick={() => markNotificationRead(item)}
+                        className={`w-full rounded-lg px-3 py-2 text-left transition hover:bg-slate-50 ${item.isRead ? "opacity-70" : "bg-brand-50/50"}`}
+                      >
+                        <p className="text-xs font-semibold text-navy-950">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{item.message}</p>
+                      </button>
+                    )) : (
+                      <p className="py-6 text-center text-xs text-slate-400">No notifications yet.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <span className="hidden text-right sm:block">
               <span className="block text-sm font-semibold text-slate-800">{user.name}</span>
               <span className="block text-xs text-slate-500">{user.email}</span>

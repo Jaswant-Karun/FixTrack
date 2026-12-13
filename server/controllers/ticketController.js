@@ -17,6 +17,8 @@ async function loadAccessibleTicket(id, user) {
     .populate("createdBy", "name email role")
     .populate("assignedTo", "name email role")
     .populate("majorIncidentDeclaredBy", "name email")
+    .populate("approvedBy", "name email")
+    .populate("catalogItem", "title category approvalRequired estimatedFulfillment formFields")
     .populate("relatedIncidents", "ticketNumber title status severity priority");
   if (!ticket) throw httpError("Ticket not found", 404);
   const isAllowed =

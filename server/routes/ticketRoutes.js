@@ -1,5 +1,7 @@
 const express = require("express");
+const { body } = require("express-validator");
 const ticketController = require("../controllers/ticketController");
+const catalogController = require("../controllers/catalogController");
 const { authenticate, requireRole } = require("../middleware/auth");
 const validate = require("../middleware/validate");
 const asyncHandler = require("../utils/asyncHandler");
@@ -45,6 +47,15 @@ router.patch(
   assignRules,
   validate,
   asyncHandler(ticketController.assignTicket),
+);
+router.patch(
+  "/:id/approval",
+  requireRole("ADMIN"),
+  idRule,
+  body("decision").isIn(["Approved", "Rejected"]).withMessage("Decision must be Approved or Rejected"),
+  body("note").optional().trim().isLength({ max: 500 }).withMessage("Note cannot exceed 500 characters"),
+  validate,
+  asyncHandler(catalogController.decideServiceApproval),
 );
 router.patch(
   "/:id/classification",

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, Clock3, Link2, MessageSquare, Pencil, RotateCcw, Send, Unlink, UserRound, X } from "lucide-react";
+import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock3, Link2, MessageSquare, Pencil, RotateCcw, Send, ShieldCheck, Unlink, UserRound, X, XCircle } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
+import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
@@ -28,6 +28,10 @@ const activityLabels = {
   major_incident_cleared: "Major incident cleared",
   related_linked: "Related incident linked",
   related_unlinked: "Related incident unlinked",
+  service_requested: "Service requested",
+  approval_requested: "Approval requested",
+  approved: "Request approved",
+  rejected: "Request rejected",
   commented: "Comment added",
 };
 
@@ -263,6 +267,7 @@ export function TicketDetailPage({ admin = false }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkCandidates, setLinkCandidates] = useState([]);
   const [selectedRelatedId, setSelectedRelatedId] = useState("");
+  const [approvalNote, setApprovalNote] = useState("");
   const [resolutionDetails, setResolutionDetails] = useState("");
   const [pendingResolve, setPendingResolve] = useState(false);
   const detailBase = admin ? "/admin/tickets" : "/app/tickets";
@@ -490,6 +495,28 @@ export function TicketDetailPage({ admin = false }) {
     }
   };
 
+  const decideApproval = async (decision) => {
+    if (decision === "Rejected" && !approvalNote.trim()) {
+      notify("Please provide a reason before rejecting", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/service-requests/${id}/approval`, {
+        decision,
+        note: approvalNote.trim(),
+      });
+      setTicket(data.data.ticket);
+      setApprovalNote("");
+      notify(`Service request ${decision.toLowerCase()}`);
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) return <DetailSkeleton />;
   if (error || !ticket) return <ErrorState message={error || "Ticket not found"} onRetry={load} />;
 
@@ -544,6 +571,7 @@ export function TicketDetailPage({ admin = false }) {
                   {ticket.severity && <SeverityBadge severity={ticket.severity} />}
                   <StatusBadge status={ticket.status} />
                   <PriorityBadge priority={ticket.priority} />
+                  <ApprovalBadge approvalStatus={ticket.approvalStatus} />
                   {ticket.isMajorIncident && <MajorIncidentBadge />}
                   {ticket.escalationLevel > 0 && (
                     <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
@@ -554,6 +582,28 @@ export function TicketDetailPage({ admin = false }) {
                 </div>
                 <h2 className="mt-5 text-lg font-semibold text-navy-950">Issue description</h2>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{ticket.description}</p>
+                {ticket.customFields && Object.keys(ticket.customFields).length > 0 && (
+                  <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <h3 className="text-sm font-semibold text-navy-950">Submitted request details</h3>
+                    <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {Object.entries(ticket.customFields).map(([key, val]) => {
+                        const fieldDef = ticket.catalogItem?.formFields?.find((f) => f.name === key);
+                        return (
+                          <div key={key}>
+                            <dt className="text-xs font-medium text-slate-500">{fieldDef?.label || key}</dt>
+                            <dd className="mt-0.5 text-sm font-medium text-slate-800">{String(val)}</dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  </div>
+                )}
+                {ticket.approvalNote && (
+                  <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
+                    <h3 className="text-sm font-semibold text-navy-950">Approval note ({ticket.approvalStatus})</h3>
+                    <p className="mt-1 text-sm text-slate-700">{ticket.approvalNote}</p>
+                  </div>
+                )}
                 {ticket.resolutionDetails && (
                   <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
                     <h3 className="text-sm font-semibold text-emerald-900">Resolution</h3>
@@ -563,6 +613,32 @@ export function TicketDetailPage({ admin = false }) {
               </>
             )}
           </Card>
+          {admin && ticket.type === "Service Request" && ticket.approvalStatus === "Pending Approval" && (
+            <Card className="border-amber-200 bg-amber-50/50 p-5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-amber-700" />
+                <h2 className="font-semibold text-navy-950">Approval decision required</h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">Review the submitted request details above before approving or rejecting.</p>
+              <Field
+                className="mt-4"
+                as="textarea"
+                label="Decision note (required to reject)"
+                value={approvalNote}
+                onChange={(event) => setApprovalNote(event.target.value)}
+                maxLength={500}
+                placeholder="Add approval conditions or rejection reason"
+              />
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <Button variant="danger" disabled={saving} onClick={() => decideApproval("Rejected")}>
+                  <XCircle className="h-4 w-4" /> Reject request
+                </Button>
+                <Button disabled={saving} loading={saving} onClick={() => decideApproval("Approved")}>
+                  <CheckCircle2 className="h-4 w-4" /> Approve request
+                </Button>
+              </div>
+            </Card>
+          )}
           {admin && (
             <Card className="p-5">
               <h2 className="font-semibold text-navy-950">Manage ticket</h2>
