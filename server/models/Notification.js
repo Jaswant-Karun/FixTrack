@@ -5,7 +5,16 @@ const notificationSchema = new mongoose.Schema(
     recipient: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     type: {
       type: String,
-      enum: ["approval_required", "request_approved", "request_rejected", "ticket_updated", "system"],
+      enum: [
+        "approval_required",
+        "request_approved",
+        "request_rejected",
+        "sla_warning",
+        "sla_breach",
+        "sla_escalated",
+        "ticket_updated",
+        "system",
+      ],
       default: "system",
     },
     title: { type: String, required: true, trim: true, maxlength: 140 },

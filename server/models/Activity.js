@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const activitySchema = new mongoose.Schema(
   {
     ticket: { type: mongoose.Schema.Types.ObjectId, ref: "Ticket", required: true, index: true },
-    performedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    performedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     action: {
       type: String,
       enum: [
@@ -24,6 +24,10 @@ const activitySchema = new mongoose.Schema(
         "approval_requested",
         "approved",
         "rejected",
+        "sla_warning",
+        "sla_breached",
+        "sla_paused",
+        "sla_resumed",
         "commented",
       ],
       required: true,
