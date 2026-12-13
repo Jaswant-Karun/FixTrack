@@ -27,6 +27,7 @@ const SlaManagementPage = lazy(() => import("./pages/SlaPages").then((module) =>
 const TeamManagementPage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.TeamManagementPage })));
 const AgentWorkspacePage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.AgentWorkspacePage })));
 const NotificationPage = lazy(() => import("./pages/NotificationPage"));
+const AutomationPage = lazy(() => import("./pages/AutomationPage"));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -72,6 +73,7 @@ function AppRoutes() {
             <Route path="/admin/tickets" element={<TicketListPage admin />} />
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
             <Route path="/admin/teams" element={<TeamManagementPage />} />
+            <Route path="/admin/automations" element={<AutomationPage />} />
             <Route path="/admin/sla" element={<SlaManagementPage />} />
             <Route path="/admin/users" element={<UserManagementPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />

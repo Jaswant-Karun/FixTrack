@@ -17,6 +17,7 @@ import {
   Settings,
   UserCheck,
   Users,
+  Workflow,
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -112,6 +113,7 @@ export default function AppLayout() {
         { to: "/admin/requests", label: "Service Requests", icon: FileCheck2 },
         { to: "/admin/tickets", label: "All tickets", icon: ClipboardList },
         { to: "/admin/teams", label: "Teams & Agents", icon: UserCheck },
+        { to: "/admin/automations", label: "Workflow automation", icon: Workflow },
         { to: "/admin/sla", label: "SLA & Policies", icon: Gauge },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
