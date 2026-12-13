@@ -31,6 +31,9 @@ export default function LandingPage() {
           Fix<span className="text-brand-600">Track</span>
         </Link>
         <nav className="flex items-center gap-2 sm:gap-4">
+          <Link to="/knowledge" className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+            Knowledge base
+          </Link>
           {!loading && user ? (
             <Link to={destination} className="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
               Open workspace

@@ -3,6 +3,7 @@ import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, SlaBadge, SlaCountdown, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
+import KnowledgeSuggestions from "../components/KnowledgeSuggestions";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -730,6 +731,7 @@ export function TicketDetailPage({ admin = false, agent = false }) {
               </>
             )}
           </Card>
+          <KnowledgeSuggestions category={ticket.category} search={`${ticket.title} ${ticket.description}`} />
           {admin && ticket.type === "Service Request" && ticket.approvalStatus === "Pending Approval" && (
             <Card className="border-amber-200 bg-amber-50/50 p-5">
               <div className="flex items-center gap-2">

@@ -5,6 +5,7 @@ import {
   AlertOctagon,
   BarChart3,
   Bell,
+  BookOpen,
   CircleHelp,
   ClipboardList,
   FileCheck2,
@@ -114,6 +115,7 @@ export default function AppLayout() {
         { to: "/admin/tickets", label: "All tickets", icon: ClipboardList },
         { to: "/admin/teams", label: "Teams & Agents", icon: UserCheck },
         { to: "/admin/automations", label: "Workflow automation", icon: Workflow },
+        { to: "/admin/knowledge", label: "Knowledge base", icon: BookOpen },
         { to: "/admin/sla", label: "SLA & Policies", icon: Gauge },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
@@ -124,6 +126,7 @@ export default function AppLayout() {
           { to: "/agent", label: "Agent workspace", icon: LayoutDashboard, end: true },
           { to: "/notifications", label: "Notifications", icon: Bell },
           { to: "/agent/tickets", label: "Ticket queue", icon: ClipboardList },
+          { to: "/agent/knowledge", label: "Knowledge base", icon: BookOpen },
           { to: "/agent/profile", label: "My profile", icon: Settings },
         ]
       : [
@@ -134,6 +137,7 @@ export default function AppLayout() {
           { to: "/app/requests", label: "Service Requests", icon: FileCheck2 },
           { to: "/app/tickets", label: "My tickets", icon: ClipboardList },
           { to: "/app/tickets/new", label: "New request", icon: Plus },
+          { to: "/knowledge", label: "Knowledge base", icon: BookOpen },
           { to: "/app/profile", label: "My profile", icon: Settings },
         ];
 

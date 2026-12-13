@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Field, PriorityBadge, SeverityBadge } from "./ui";
+import KnowledgeSuggestions from "./KnowledgeSuggestions";
 
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const priorities = ["Low", "Medium", "High", "Critical"];
@@ -24,6 +25,9 @@ export default function TicketForm({
 }) {
   const [impact, setImpact] = useState(initial.impact || "Medium");
   const [urgency, setUrgency] = useState(initial.urgency || "Medium");
+  const [title, setTitle] = useState(initial.title || "");
+  const [description, setDescription] = useState(initial.description || "");
+  const [category, setCategory] = useState(initial.category || "Hardware");
   const derivedPriority = IMPACT_URGENCY_MATRIX[impact]?.[urgency] || "Medium";
   const derivedSeverity = PRIORITY_TO_SEVERITY[derivedPriority] || "SEV-3";
 
@@ -38,19 +42,20 @@ export default function TicketForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <Field label="Title" name="title" defaultValue={initial.title || ""} minLength={4} maxLength={120} placeholder="Summarize the issue" required />
+      <Field label="Title" name="title" value={title} onChange={(event) => setTitle(event.target.value)} minLength={4} maxLength={120} placeholder="Summarize the issue" required />
       <Field
         as="textarea"
         label="Description"
         name="description"
-        defaultValue={initial.description || ""}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
         minLength={10}
         maxLength={5000}
         placeholder="What happened? Include any steps that might help us reproduce the issue."
         required
       />
       <div className={`grid gap-4 ${admin ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-        <Field as="select" label="Category" name="category" defaultValue={initial.category || "Hardware"} required>
+        <Field as="select" label="Category" name="category" value={category} onChange={(event) => setCategory(event.target.value)} required>
           {categories.map((category) => <option key={category} value={category}>{category}</option>)}
         </Field>
         {!allowAssessment && (admin || allowPriority) && (
@@ -72,6 +77,7 @@ export default function TicketForm({
           <Field as="textarea" label="Resolution details" name="resolutionDetails" defaultValue={initial.resolutionDetails || ""} maxLength={3000} placeholder="Resolution summary (optional)" />
         )}
       </div>
+      <KnowledgeSuggestions category={category} search={`${title} ${description}`} />
       {allowAssessment && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
           <span>Calculated classification from Impact × Urgency assessment</span>

@@ -28,6 +28,9 @@ const TeamManagementPage = lazy(() => import("./pages/TeamPages").then((module) 
 const AgentWorkspacePage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.AgentWorkspacePage })));
 const NotificationPage = lazy(() => import("./pages/NotificationPage"));
 const AutomationPage = lazy(() => import("./pages/AutomationPage"));
+const KnowledgeBasePage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeBasePage })));
+const KnowledgeArticlePage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeArticlePage })));
+const KnowledgeManagementPage = lazy(() => import("./pages/KnowledgePages").then((module) => ({ default: module.KnowledgeManagementPage })));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -40,6 +43,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/knowledge" element={<KnowledgeBasePage />} />
+      <Route path="/knowledge/articles/:slug" element={<KnowledgeArticlePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/home" element={<HomeRedirect />} />
@@ -63,6 +68,7 @@ function AppRoutes() {
             <Route path="/agent/tickets" element={<TicketListPage agent />} />
             <Route path="/agent/tickets/:id" element={<TicketDetailPage agent />} />
             <Route path="/agent/profile" element={<ProfilePage />} />
+            <Route path="/agent/knowledge" element={<KnowledgeManagementPage />} />
           </Route>
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
@@ -74,6 +80,7 @@ function AppRoutes() {
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
             <Route path="/admin/teams" element={<TeamManagementPage />} />
             <Route path="/admin/automations" element={<AutomationPage />} />
+            <Route path="/admin/knowledge" element={<KnowledgeManagementPage />} />
             <Route path="/admin/sla" element={<SlaManagementPage />} />
             <Route path="/admin/users" element={<UserManagementPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />
