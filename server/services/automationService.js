@@ -304,9 +304,33 @@ async function testRuleConditions(rule, ticket) {
   return { matches, conditions: results };
 }
 
+async function processTicketCreatedEvent(ticket, eventKey) {
+  await processAutomationEvent({ ticket, trigger: "ticket_created", eventKey: `${eventKey}:created` });
+  await processAutomationEvent({ ticket, trigger: "category_matched", eventKey: `${eventKey}:category` });
+}
+
+async function processTicketChangeEvents(ticket, previous, eventKey) {
+  const changedFields = [
+    ["priority", "priority_changed"],
+    ["status", "status_changed"],
+    ["category", "category_matched"],
+  ];
+  for (const [field, trigger] of changedFields) {
+    if (previous[field] !== ticket[field]) {
+      await processAutomationEvent({
+        ticket,
+        trigger,
+        eventKey: `${eventKey}:${field}`,
+      });
+    }
+  }
+}
+
 module.exports = {
   validateRuleDefinition,
   evaluateConditions,
   processAutomationEvent,
+  processTicketCreatedEvent,
+  processTicketChangeEvents,
   testRuleConditions,
 };

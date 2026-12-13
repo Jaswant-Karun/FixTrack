@@ -4,6 +4,10 @@ const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
 const { recordActivity } = require("../utils/responses");
 const { notifyUsers, notifyTicketParticipants } = require("./notificationService");
+const {
+  processAutomationEvent,
+  processTicketChangeEvents,
+} = require("./automationService");
 
 const MINUTE_MS = 60 * 1000;
 const MAX_CALENDAR_DAYS = 3650;
@@ -770,6 +774,11 @@ async function applyEscalationRuleIfNeeded(ticket, policy, { isBreach, breachTyp
           message: `Status changed from ${previousStatus} to ${updateOps.status} after SLA escalation.`,
           eventKey: `ticket-status:${statusActivity._id}`,
         });
+        await processTicketChangeEvents(
+          ticket,
+          { priority: ticket.priority, status: previousStatus, category: ticket.category },
+          `sla-escalation:${statusActivity._id}`,
+        );
       }
       if (autoAssignedAdmin) {
         const assignmentActivity = await recordActivity({
@@ -892,13 +901,20 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
         });
 
         const recipients = await resolveSlaNotificationRecipients(ticket, policy);
+        const eventKey = `sla:${ticket._id}:${cycle}:${check.key}:breach`;
         await notifyUsers({
           recipients,
           type: "sla_breach",
           title: `SLA Breached: ${ticket.ticketNumber}`,
           message: `${check.breachType} target (${check.metric.targetMinutes}m) breached for "${ticket.title}" (${ticket.priority}).`,
-          eventKey: `sla:${ticket._id}:${cycle}:${check.key}:breach`,
+          eventKey,
           ticketId: ticket._id,
+        });
+        await processAutomationEvent({
+          ticket,
+          trigger: "sla_threshold_reached",
+          eventKey,
+          metadata: { threshold: "breach", metric: check.key },
         });
       }
     } else if (check.metric.status === "At Risk") {
@@ -932,13 +948,20 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
         });
 
         const recipients = await resolveSlaNotificationRecipients(ticket, policy);
+        const eventKey = `sla:${ticket._id}:${cycle}:${check.key}:warning`;
         await notifyUsers({
           recipients,
           type: "sla_warning",
           title: `SLA Warning: ${ticket.ticketNumber}`,
           message: `${check.breachType} SLA at ${check.metric.percentUsed}% (~${remainingMinutes}m left) for "${ticket.title}".`,
-          eventKey: `sla:${ticket._id}:${cycle}:${check.key}:warning`,
+          eventKey,
           ticketId: ticket._id,
+        });
+        await processAutomationEvent({
+          ticket,
+          trigger: "sla_threshold_reached",
+          eventKey,
+          metadata: { threshold: "warning", metric: check.key },
         });
       }
     }

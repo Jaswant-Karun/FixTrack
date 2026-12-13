@@ -18,6 +18,10 @@ const {
   evaluateSingleTicketRules,
 } = require("../services/slaService");
 const { getAgentTeamIds } = require("../services/teamService");
+const {
+  processTicketCreatedEvent,
+  processTicketChangeEvents,
+} = require("../services/automationService");
 
 const userId = (user) => user._id.toString();
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
@@ -73,12 +77,13 @@ async function createTicket(req, res) {
     createdBy: req.user._id,
   });
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: false });
-  await recordActivity({
+  const createdActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: "created",
     newValue: `${ticket.ticketNumber} (${ticket.severity})`,
   });
+  await processTicketCreatedEvent(ticket, `ticket-created:${createdActivity._id}`);
   await ticket.populate("createdBy", "name email role");
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) }, 201);
@@ -301,6 +306,7 @@ async function updateTicket(req, res) {
   if (isAdmin) fields.push("priority", "severity", "impact", "urgency", "resolutionDetails");
   const previousPriority = ticket.priority;
   const previousSeverity = ticket.severity;
+  const previousCategory = ticket.category;
   const previousResolution = ticket.resolutionDetails;
   const previousDetails = {
     title: ticket.title,
@@ -318,15 +324,17 @@ async function updateTicket(req, res) {
     }
   }
   await ticket.save();
+  let eventActivityId = null;
   if (ticket.priority !== previousPriority) {
     await applyTicketSlaSync(ticket);
-    await recordActivity({
+    const priorityActivity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "priority_changed",
       previousValue: previousPriority,
       newValue: ticket.priority,
     });
+    eventActivityId = priorityActivity._id;
   }
   if (ticket.severity !== previousSeverity) {
     await recordActivity({
@@ -350,12 +358,20 @@ async function updateTicket(req, res) {
     (field) => previousDetails[field] !== ticket[field],
   );
   if (detailsChanged) {
-    await recordActivity({
+    const detailsActivity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "updated",
       newValue: "Ticket details updated",
     });
+    eventActivityId ||= detailsActivity._id;
+  }
+  if (eventActivityId) {
+    await processTicketChangeEvents(
+      ticket,
+      { priority: previousPriority, status: ticket.status, category: previousCategory },
+      `ticket-change:${eventActivityId}`,
+    );
   }
   await ticket.populate("createdBy", "name email role");
   await ticket.populate("assignedTo", "name email role");
@@ -387,6 +403,11 @@ async function cancelTicket(req, res) {
     eventKey: `ticket-status:${activity._id}`,
     excludeUserId: req.user._id,
   });
+  await processTicketChangeEvents(
+    ticket,
+    { priority: ticket.priority, status: "Open", category: ticket.category },
+    `ticket-status:${activity._id}`,
+  );
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
@@ -461,6 +482,11 @@ async function updateStatus(req, res) {
     eventKey: `ticket-status:${activity._id}`,
     excludeUserId: req.user._id,
   });
+  await processTicketChangeEvents(
+    ticket,
+    { priority: ticket.priority, status: previousStatus, category: ticket.category },
+    `ticket-status:${activity._id}`,
+  );
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
@@ -826,13 +852,18 @@ async function updateClassification(req, res) {
     });
   }
   if (ticket.priority !== previousPriority) {
-    await recordActivity({
+    const priorityActivity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "priority_changed",
       previousValue: previousPriority,
       newValue: ticket.priority,
     });
+    await processTicketChangeEvents(
+      ticket,
+      { priority: previousPriority, status: ticket.status, category: ticket.category },
+      `ticket-priority:${priorityActivity._id}`,
+    );
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
   const policy = await getPolicyForPriority(populated.priority);
@@ -922,6 +953,11 @@ async function declareMajorIncident(req, res) {
       excludeUserId: req.user._id,
     });
   }
+  await processTicketChangeEvents(
+    ticket,
+    { priority: previousPriority, status: previousStatus, category: ticket.category },
+    `major-incident:${majorActivity._id}`,
+  );
   const populated = await loadAccessibleTicket(ticket._id, req.user);
   const policy = await getPolicyForPriority(populated.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(populated, policy) });
@@ -966,6 +1002,11 @@ async function escalateIncident(req, res) {
       eventKey: `ticket-status:${statusActivity._id}`,
       excludeUserId: req.user._id,
     });
+    await processTicketChangeEvents(
+      ticket,
+      { priority: ticket.priority, status: previousStatus, category: ticket.category },
+      `ticket-escalation:${statusActivity._id}`,
+    );
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
   const policy = await getPolicyForPriority(populated.priority);
@@ -1011,6 +1052,11 @@ async function reopenIncident(req, res) {
     eventKey: `ticket-status:${reopenActivity._id}`,
     excludeUserId: req.user._id,
   });
+  await processTicketChangeEvents(
+    ticket,
+    { priority: ticket.priority, status: previousStatus, category: ticket.category },
+    `ticket-reopened:${reopenActivity._id}`,
+  );
 
   const populated = await loadAccessibleTicket(ticket._id, req.user);
   const policy = await getPolicyForPriority(populated.priority);

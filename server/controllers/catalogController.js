@@ -7,6 +7,10 @@ const { sendSuccess, recordActivity } = require("../utils/responses");
 const { severityFromPriority } = require("../services/incidentService");
 const { ensureDefaultCatalog, validateAndSanitizeCustomFields } = require("../services/catalogService");
 const { getPolicyMap, getPolicyForPriority, attachSlaSnapshot, applyTicketSlaSync } = require("../services/slaService");
+const {
+  processTicketCreatedEvent,
+  processTicketChangeEvents,
+} = require("../services/automationService");
 
 const httpError = (message, statusCode, details) =>
   Object.assign(new Error(message), { statusCode, ...(details ? { details } : {}) });
@@ -137,12 +141,13 @@ async function submitServiceRequest(req, res) {
   });
 
   await applyTicketSlaSync(ticket);
-  await recordActivity({
+  const serviceActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: "service_requested",
     newValue: `${ticket.ticketNumber} · ${item.title}`,
   });
+  await processTicketCreatedEvent(ticket, `ticket-created:${serviceActivity._id}`);
   if (item.approvalRequired) {
     await applyTicketSlaSync(ticket);
   await recordActivity({
@@ -243,6 +248,11 @@ async function decideServiceApproval(req, res) {
     previousValue: "Pending Approval",
     newValue: note.trim() ? `${decision} · ${note.trim()}` : decision,
   });
+  await processTicketChangeEvents(
+    ticket,
+    { priority: ticket.priority, status: previousStatus, category: ticket.category },
+    `service-approval:${approvalActivity._id}`,
+  );
   const notificationNote = note.trim().length > 160 ? `${note.trim().slice(0, 157)}...` : note.trim();
   if (ticket.status !== previousStatus) {
     await notifyUsers({
