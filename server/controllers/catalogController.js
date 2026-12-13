@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const { CatalogItem } = require("../models/CatalogItem");
 const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
-const Notification = require("../models/Notification");
+const { notifyUsers } = require("../services/notificationService");
 const { sendSuccess, recordActivity } = require("../utils/responses");
 const { severityFromPriority } = require("../services/incidentService");
 const { ensureDefaultCatalog, validateAndSanitizeCustomFields } = require("../services/catalogService");
@@ -22,18 +22,17 @@ function slugify(value) {
     .replace(/(^-|-$)/g, "")}-${Date.now().toString(36)}`;
 }
 
-async function notifyAdmins({ title, message, link, type = "approval_required" }) {
+async function notifyAdmins({ title, message, ticketId, eventKey, type = "approval_required" }) {
   const admins = await User.find({ role: "ADMIN" }).select("_id");
   if (!admins.length) return;
-  await Notification.insertMany(
-    admins.map((admin) => ({
-      recipient: admin._id,
-      type,
-      title,
-      message,
-      link,
-    })),
-  );
+  await notifyUsers({
+    recipients: admins.map((admin) => admin._id),
+    type,
+    title,
+    message,
+    ticketId,
+    eventKey,
+  });
 }
 
 async function listCatalog(req, res) {
@@ -156,7 +155,8 @@ async function submitServiceRequest(req, res) {
       type: "approval_required",
       title: `Approval needed: ${ticket.ticketNumber}`,
       message: `${req.user.name} requested "${item.title}" (${item.category}).`,
-      link: `/admin/tickets/${ticket._id}`,
+      ticketId: ticket._id,
+      eventKey: `approval-required:${ticket._id}`,
     });
   }
 
@@ -235,7 +235,7 @@ async function decideServiceApproval(req, res) {
     resume: decision === "Approved",
   });
   await applyTicketSlaSync(ticket);
-  await recordActivity({
+  const approvalActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: decision === "Approved" ? "approved" : "rejected",
@@ -243,14 +243,15 @@ async function decideServiceApproval(req, res) {
     newValue: note.trim() ? `${decision} · ${note.trim()}` : decision,
   });
 
-  await Notification.create({
-    recipient: ticket.createdBy,
+  await notifyUsers({
+    recipients: [ticket.createdBy],
     type: decision === "Approved" ? "request_approved" : "request_rejected",
     title: `${ticket.ticketNumber} ${decision.toLowerCase()}`,
     message: note.trim()
       ? `Your service request "${ticket.title}" was ${decision.toLowerCase()}: ${note.trim()}`
       : `Your service request "${ticket.title}" was ${decision.toLowerCase()}.`,
-    link: `/app/tickets/${ticket._id}`,
+    ticketId: ticket._id,
+    eventKey: `request-decision:${approvalActivity._id}`,
   });
 
   const populated = await Ticket.findById(ticket._id)

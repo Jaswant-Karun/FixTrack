@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertOctagon,
@@ -21,7 +21,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
+
+function notificationTime(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
@@ -31,19 +36,21 @@ export default function AppLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationError, setNotificationError] = useState("");
   const isAdmin = user?.role === "ADMIN";
   const isAgent = user?.role === "AGENT";
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;
+    setNotificationError("");
     try {
-      const response = await api.get("/notifications");
+      const response = await api.get("/notifications", { params: { limit: 6 } });
       if (response?.data?.data) {
         setNotifications(response.data.data.notifications || []);
         setUnreadCount(response.data.data.unreadCount || 0);
       }
-    } catch {
-      // Ignore transient notification fetch errors in header
+    } catch (error) {
+      setNotificationError(getErrorMessage(error));
     }
   }, [user]);
 
@@ -66,14 +73,15 @@ export default function AppLayout() {
   if (!user) return null;
 
   const markNotificationRead = async (item) => {
-    try {
-      if (!item.isRead) {
+    if (!item.isRead) {
+      try {
         await api.patch(`/notifications/${item._id}/read`);
         setNotifications((prev) => prev.map((n) => (n._id === item._id ? { ...n, isRead: true } : n)));
         setUnreadCount((c) => Math.max(0, c - 1));
+      } catch (error) {
+        notify(getErrorMessage(error), "error");
+        return;
       }
-    } catch {
-      // Ignore
     }
     setNotifOpen(false);
     if (item.link) navigate(item.link);
@@ -84,14 +92,15 @@ export default function AppLayout() {
       await api.patch("/notifications/read-all");
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
-    } catch {
-      // Ignore
+    } catch (error) {
+      notify(getErrorMessage(error), "error");
     }
   };
 
   const links = isAdmin
     ? [
         { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
+      { to: "/notifications", label: "Notifications", icon: Bell },
         { to: "/admin/incidents", label: "Incidents", icon: AlertOctagon },
         { to: "/admin/catalog", label: "Service Catalog", icon: Layers },
         { to: "/admin/requests", label: "Service Requests", icon: FileCheck2 },
@@ -105,11 +114,13 @@ export default function AppLayout() {
     : isAgent
       ? [
           { to: "/agent", label: "Agent workspace", icon: LayoutDashboard, end: true },
+          { to: "/notifications", label: "Notifications", icon: Bell },
           { to: "/agent/tickets", label: "Ticket queue", icon: ClipboardList },
           { to: "/agent/profile", label: "My profile", icon: Settings },
         ]
       : [
           { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
+          { to: "/notifications", label: "Notifications", icon: Bell },
           { to: "/app/incidents", label: "Incidents", icon: AlertOctagon },
           { to: "/app/catalog", label: "Service Catalog", icon: Layers },
           { to: "/app/requests", label: "Service Requests", icon: FileCheck2 },
@@ -203,7 +214,11 @@ export default function AppLayout() {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setNotifOpen((prev) => !prev)}
+                onClick={() => {
+                  const opening = !notifOpen;
+                  setNotifOpen(opening);
+                  if (opening) loadNotifications();
+                }}
                 aria-label="Notifications"
                 className="relative flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100"
               >
@@ -225,7 +240,9 @@ export default function AppLayout() {
                     )}
                   </div>
                   <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
-                    {notifications.length ? notifications.map((item) => (
+                    {notificationError ? (
+                      <p className="py-4 text-center text-xs text-red-600">{notificationError}</p>
+                    ) : notifications.length ? notifications.map((item) => (
                       <button
                         key={item._id}
                         type="button"
@@ -234,11 +251,21 @@ export default function AppLayout() {
                       >
                         <p className="text-xs font-semibold text-navy-950">{item.title}</p>
                         <p className="mt-0.5 text-xs text-slate-500">{item.message}</p>
+                        <time className="mt-1 block text-[10px] text-slate-400" dateTime={item.createdAt}>
+                          {notificationTime(item.createdAt)}
+                        </time>
                       </button>
                     )) : (
                       <p className="py-6 text-center text-xs text-slate-400">No notifications yet.</p>
                     )}
                   </div>
+                  <Link
+                    to="/notifications"
+                    onClick={() => setNotifOpen(false)}
+                    className="mt-2 block border-t border-slate-100 pt-2 text-center text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    View all notifications
+                  </Link>
                 </div>
               )}
             </div>

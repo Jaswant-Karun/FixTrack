@@ -26,6 +26,7 @@ const ServiceRequestsPage = lazy(() => import("./pages/CatalogPages").then((modu
 const SlaManagementPage = lazy(() => import("./pages/SlaPages").then((module) => ({ default: module.SlaManagementPage })));
 const TeamManagementPage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.TeamManagementPage })));
 const AgentWorkspacePage = lazy(() => import("./pages/TeamPages").then((module) => ({ default: module.AgentWorkspacePage })));
+const NotificationPage = lazy(() => import("./pages/NotificationPage"));
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -43,6 +44,7 @@ function AppRoutes() {
       <Route path="/home" element={<HomeRedirect />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
+          <Route path="/notifications" element={<NotificationPage />} />
           <Route element={<RequireRole roles={["USER"]} />}>
             <Route path="/app" element={<UserDashboard />} />
             <Route path="/app/incidents" element={<IncidentsPage />} />

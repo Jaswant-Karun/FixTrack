@@ -97,6 +97,8 @@ const assignRules = [
 const commentRules = [
   idRule,
   body("content").trim().isLength({ min: 1, max: 3000 }).withMessage("Comment must be between 1 and 3000 characters"),
+  body("mentions").optional().isArray({ max: 20 }).withMessage("Mentions must contain no more than 20 user IDs"),
+  body("mentions.*").optional().isMongoId().withMessage("Mentioned user ID is invalid"),
 ];
 
 const listRules = [

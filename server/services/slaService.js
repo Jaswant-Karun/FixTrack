@@ -2,8 +2,8 @@ const { SLAPolicy, isValidTimeZone } = require("../models/SLAPolicy");
 const { SLABreach } = require("../models/SLABreach");
 const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
-const Notification = require("../models/Notification");
 const { recordActivity } = require("../utils/responses");
+const { notifyUsers, notifyTicketParticipants } = require("./notificationService");
 
 const MINUTE_MS = 60 * 1000;
 const MAX_CALENDAR_DAYS = 3650;
@@ -756,21 +756,36 @@ async function applyEscalationRuleIfNeeded(ticket, policy, { isBreach, breachTyp
         });
       }
       if (updateOps.status && updateOps.status !== previousStatus) {
-        await recordActivity({
+        const statusActivity = await recordActivity({
           ticket: ticket._id,
           performedBy: null,
           action: "status_changed",
           previousValue: previousStatus,
           newValue: updateOps.status,
         });
+        await notifyTicketParticipants({
+          ticket,
+          type: "ticket_status_changed",
+          title: `${ticket.ticketNumber} status changed`,
+          message: `Status changed from ${previousStatus} to ${updateOps.status} after SLA escalation.`,
+          eventKey: `ticket-status:${statusActivity._id}`,
+        });
       }
       if (autoAssignedAdmin) {
-        await recordActivity({
+        const assignmentActivity = await recordActivity({
           ticket: ticket._id,
           performedBy: null,
           action: "assigned",
           previousValue: "Unassigned",
           newValue: autoAssignedAdmin.name,
+        });
+        await notifyUsers({
+          recipients: [autoAssignedAdmin._id],
+          type: "ticket_assigned",
+          title: `Assigned: ${ticket.ticketNumber}`,
+          message: `You were assigned "${ticket.title}" (${ticket.priority}) by an SLA escalation rule.`,
+          eventKey: `ticket-assigned:${assignmentActivity._id}`,
+          ticketId: ticket._id,
         });
       }
     }
@@ -877,17 +892,14 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
         });
 
         const recipients = await resolveSlaNotificationRecipients(ticket, policy);
-        if (recipients.length) {
-          await Notification.insertMany(
-            recipients.map((recipient) => ({
-              recipient,
-              type: "sla_breach",
-              title: `SLA Breached: ${ticket.ticketNumber}`,
-              message: `${check.breachType} target (${check.metric.targetMinutes}m) breached for "${ticket.title}" (${ticket.priority}).`,
-              link: `/admin/tickets/${ticket._id}`,
-            })),
-          );
-        }
+        await notifyUsers({
+          recipients,
+          type: "sla_breach",
+          title: `SLA Breached: ${ticket.ticketNumber}`,
+          message: `${check.breachType} target (${check.metric.targetMinutes}m) breached for "${ticket.title}" (${ticket.priority}).`,
+          eventKey: `sla:${ticket._id}:${cycle}:${check.key}:breach`,
+          ticketId: ticket._id,
+        });
       }
     } else if (check.metric.status === "At Risk") {
       const claimed = await Ticket.findOneAndUpdate(
@@ -920,17 +932,14 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
         });
 
         const recipients = await resolveSlaNotificationRecipients(ticket, policy);
-        if (recipients.length) {
-          await Notification.insertMany(
-            recipients.map((recipient) => ({
-              recipient,
-              type: "sla_warning",
-              title: `SLA Warning: ${ticket.ticketNumber}`,
-              message: `${check.breachType} SLA at ${check.metric.percentUsed}% (~${remainingMinutes}m left) for "${ticket.title}".`,
-              link: `/admin/tickets/${ticket._id}`,
-            })),
-          );
-        }
+        await notifyUsers({
+          recipients,
+          type: "sla_warning",
+          title: `SLA Warning: ${ticket.ticketNumber}`,
+          message: `${check.breachType} SLA at ${check.metric.percentUsed}% (~${remainingMinutes}m left) for "${ticket.title}".`,
+          eventKey: `sla:${ticket._id}:${cycle}:${check.key}:warning`,
+          ticketId: ticket._id,
+        });
       }
     }
   }

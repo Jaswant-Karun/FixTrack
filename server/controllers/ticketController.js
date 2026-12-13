@@ -3,7 +3,7 @@ const User = require("../models/User");
 const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
-const Notification = require("../models/Notification");
+const { notifyUsers, notifyTicketParticipants } = require("../services/notificationService");
 const { sendSuccess, recordActivity } = require("../utils/responses");
 const {
   derivePriorityFromAssessment,
@@ -362,12 +362,20 @@ async function cancelTicket(req, res) {
   if (ticket.status !== "Open") throw httpError("Only open tickets can be cancelled", 409);
   ticket.status = "Cancelled";
   await applyTicketSlaSync(ticket);
-  await recordActivity({
+  const activity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: "status_changed",
     previousValue: "Open",
     newValue: "Cancelled",
+  });
+  await notifyTicketParticipants({
+    ticket,
+    type: "ticket_status_changed",
+    title: `${ticket.ticketNumber} status changed`,
+    message: `Status changed from Open to Cancelled.`,
+    eventKey: `ticket-status:${activity._id}`,
+    excludeUserId: req.user._id,
   });
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
@@ -428,12 +436,20 @@ async function updateStatus(req, res) {
     recordFirstResponse: ["ADMIN", "AGENT"].includes(req.user.role) && nextStatus !== "Open",
     resume: isReopenTransition,
   });
-  await recordActivity({
+  const activity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: nextStatus === "Resolved" ? "resolved" : isReopenTransition ? "reopened" : "status_changed",
     previousValue: previousStatus,
     newValue: nextStatus,
+  });
+  await notifyTicketParticipants({
+    ticket,
+    type: "ticket_status_changed",
+    title: `${ticket.ticketNumber} status changed`,
+    message: `Status changed from ${previousStatus} to ${nextStatus}.`,
+    eventKey: `ticket-status:${activity._id}`,
+    excludeUserId: req.user._id,
   });
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
@@ -502,7 +518,7 @@ async function assignTicket(req, res) {
   }
 
   if (assigneeChanged) {
-    await recordActivity({
+    const activity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "assigned",
@@ -510,13 +526,24 @@ async function assignTicket(req, res) {
       newValue: assignee?.name || "Unassigned",
     });
 
-    if (assignedTo && assignedTo.toString() !== req.user._id.toString()) {
-      await Notification.create({
-        recipient: assignedTo,
-        type: "ticket_assigned",
-        title: `Assigned: ${ticket.ticketNumber}`,
-        message: `${req.user.name} assigned "${ticket.title}" (${ticket.priority}) to you.`,
-        link: assignee.role === "ADMIN" ? `/admin/tickets/${ticket._id}` : `/agent/tickets/${ticket._id}`,
+    if (previousAssignee && previousAssignee._id.toString() !== req.user._id.toString()) {
+      await notifyUsers({
+        recipients: [previousAssignee._id],
+        type: "ticket_reassigned",
+        title: `Reassigned: ${ticket.ticketNumber}`,
+        message: `"${ticket.title}" was reassigned${assignee ? ` to ${assignee.name}` : " and is now unassigned"}.`,
+        eventKey: `ticket-reassigned:${activity._id}:previous`,
+        ticketId: ticket._id,
+      });
+    }
+    if (assignee && assignedTo.toString() !== req.user._id.toString()) {
+      await notifyUsers({
+        recipients: [assignedTo],
+        type: previousAssignee ? "ticket_reassigned" : "ticket_assigned",
+        title: `${previousAssignee ? "Reassigned" : "Assigned"}: ${ticket.ticketNumber}`,
+        message: `${req.user.name} ${previousAssignee ? "reassigned" : "assigned"} "${ticket.title}" (${ticket.priority}) to you.`,
+        eventKey: `ticket-assigned:${activity._id}:current`,
+        ticketId: ticket._id,
       });
     }
 
@@ -558,12 +585,20 @@ async function claimTicket(req, res) {
   if (!ticket.assignedTo) {
     ticket.assignedTo = req.user._id;
     await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: true });
-    await recordActivity({
+    const activity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "assigned",
       previousValue: "Unassigned",
       newValue: req.user.name,
+    });
+    await notifyTicketParticipants({
+      ticket,
+      type: "ticket_assigned",
+      title: `Assigned: ${ticket.ticketNumber}`,
+      message: `${req.user.name} claimed "${ticket.title}" (${ticket.priority}).`,
+      eventKey: `ticket-assigned:${activity._id}`,
+      excludeUserId: req.user._id,
     });
   }
   await ticket.populate("assignedTo", "name email role");
@@ -585,10 +620,32 @@ async function addComment(req, res) {
   if (["Closed", "Cancelled"].includes(ticket.status)) {
     throw httpError("Comments are disabled for closed or cancelled tickets", 409);
   }
+  const team = ticket.team ? await Team.findById(ticket.team._id || ticket.team).select("members leader") : null;
+  const eligibleIds = new Set(
+    [
+      ticket.createdBy?._id || ticket.createdBy,
+      ticket.assignedTo?._id || ticket.assignedTo,
+      ...(team?.members || []),
+      team?.leader,
+    ]
+      .filter(Boolean)
+      .map((id) => id.toString()),
+  );
+  const requestedMentionIds = (req.body.mentions || []).map((id) => id.toString());
+  if (requestedMentionIds.some((id) => !eligibleIds.has(id))) {
+    throw httpError("Mentions must be ticket participants or members of its support team", 422);
+  }
+  const emailMentions = [...req.body.content.matchAll(/(?:^|\\s)@([\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,})/g)]
+    .map((match) => match[1].toLowerCase());
+  const emailMentionUsers = emailMentions.length
+    ? await User.find({ _id: { $in: [...eligibleIds] }, email: { $in: emailMentions } }).select("_id")
+    : [];
+  const mentionedIds = [...new Set([...requestedMentionIds, ...emailMentionUsers.map((user) => user._id.toString())])];
   const comment = await Comment.create({
     ticket: ticket._id,
     author: req.user._id,
     content: req.body.content,
+    mentions: mentionedIds,
   });
   if (["ADMIN", "AGENT"].includes(req.user.role) && !ticket.firstResponseAt) {
     const rawTicket = await Ticket.findById(ticket._id);
@@ -602,6 +659,27 @@ async function addComment(req, res) {
     action: "commented",
     newValue: "Added a comment",
   });
+  const teamRecipients = [...(team?.members || []), team?.leader].filter(Boolean);
+  await notifyTicketParticipants({
+    ticket,
+    type: "new_comment",
+    title: `New comment: ${ticket.ticketNumber}`,
+    message: `${req.user.name} commented on "${ticket.title}".`,
+    eventKey: `ticket-comment:${comment._id}`,
+    excludeUserId: req.user._id,
+    additionalRecipients: teamRecipients,
+  });
+  if (mentionedIds.length) {
+    await notifyUsers({
+      recipients: mentionedIds,
+      type: "mention",
+      title: `You were mentioned: ${ticket.ticketNumber}`,
+      message: `${req.user.name} mentioned you on "${ticket.title}".`,
+      eventKey: `ticket-mention:${comment._id}`,
+      ticketId: ticket._id,
+      excludeUserId: req.user._id,
+    });
+  }
   await comment.populate("author", "name role");
   return sendSuccess(res, { comment }, 201);
 }
@@ -690,13 +768,23 @@ async function declareMajorIncident(req, res) {
   }
 
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: declare });
-  await recordActivity({
+  const majorActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: declare ? "major_incident_declared" : "major_incident_cleared",
     previousValue: declare ? "Standard Incident" : "Major Incident",
     newValue: declare ? (reason || "Declared SEV-1 Major Incident") : (reason || "Major incident cleared"),
   });
+  if (declare) {
+    await notifyTicketParticipants({
+      ticket,
+      type: "major_incident_declared",
+      title: `Major incident: ${ticket.ticketNumber}`,
+      message: `A major incident was declared for "${ticket.title}".`,
+      eventKey: `major-incident:${majorActivity._id}`,
+      excludeUserId: req.user._id,
+    });
+  }
   if (ticket.severity !== previousSeverity) {
     await recordActivity({
       ticket: ticket._id,
@@ -716,12 +804,20 @@ async function declareMajorIncident(req, res) {
     });
   }
   if (ticket.status !== previousStatus) {
-    await recordActivity({
+    const statusActivity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "status_changed",
       previousValue: previousStatus,
       newValue: ticket.status,
+    });
+    await notifyTicketParticipants({
+      ticket,
+      type: "ticket_status_changed",
+      title: `${ticket.ticketNumber} status changed`,
+      message: `Status changed from ${previousStatus} to ${ticket.status}.`,
+      eventKey: `ticket-status:${statusActivity._id}`,
+      excludeUserId: req.user._id,
     });
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
@@ -753,12 +849,20 @@ async function escalateIncident(req, res) {
     newValue: `L${nextLevel} · ${ticket.escalationReason}`,
   });
   if (ticket.status !== previousStatus) {
-    await recordActivity({
+    const statusActivity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "status_changed",
       previousValue: previousStatus,
       newValue: ticket.status,
+    });
+    await notifyTicketParticipants({
+      ticket,
+      type: "ticket_status_changed",
+      title: `${ticket.ticketNumber} status changed`,
+      message: `Status changed from ${previousStatus} to ${ticket.status}.`,
+      eventKey: `ticket-status:${statusActivity._id}`,
+      excludeUserId: req.user._id,
     });
   }
   const populated = await loadAccessibleTicket(ticket._id, req.user);
@@ -790,12 +894,20 @@ async function reopenIncident(req, res) {
   ticket.reopenedAt = new Date();
   await applyTicketSlaSync(ticket, { resume: true });
 
-  await recordActivity({
+  const reopenActivity = await recordActivity({
     ticket: ticket._id,
     performedBy: req.user._id,
     action: "reopened",
     previousValue: previousStatus,
     newValue: `Open · ${req.body.reason.trim()}`,
+  });
+  await notifyTicketParticipants({
+    ticket,
+    type: "ticket_status_changed",
+    title: `${ticket.ticketNumber} status changed`,
+    message: `Status changed from ${previousStatus} to Open.`,
+    eventKey: `ticket-status:${reopenActivity._id}`,
+    excludeUserId: req.user._id,
   });
 
   const populated = await loadAccessibleTicket(ticket._id, req.user);
