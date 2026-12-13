@@ -54,6 +54,22 @@ afterAll(async () => {
 });
 
 describe("service request catalog & approval workflows", () => {
+  it("requires service requests to use the catalog approval flow", async () => {
+    const response = await request(app)
+      .post("/api/tickets")
+      .set("Cookie", memberCookie)
+      .send({
+        type: "Service Request",
+        title: "Request privileged access",
+        description: "Please grant access to the finance system.",
+        category: "Account Access",
+      });
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.details[0].message).toContain("service catalog");
+    expect(await Ticket.countDocuments({ type: "Service Request" })).toBe(0);
+  });
+
   it("lists all 7 catalog categories with search and filtering", async () => {
     const all = await request(app).get("/api/catalog").set("Cookie", memberCookie);
     const filtered = await request(app)

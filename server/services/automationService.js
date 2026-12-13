@@ -5,7 +5,7 @@ const User = require("../models/User");
 const Activity = require("../models/Activity");
 const { AutomationRule, triggerTypes, conditionFields, actionTypes } = require("../models/AutomationRule");
 const AutomationExecution = require("../models/AutomationExecution");
-const { notifyUsers } = require("./notificationService");
+const { notifyUsers, notifyTicketTeams } = require("./notificationService");
 const { severityFromPriority } = require("./incidentService");
 
 const notificationRecipients = ["ticket_creator", "assigned_agent", "team_members"];
@@ -128,12 +128,17 @@ async function executeAction({ action, rule, ticket, execution, actionIndex }) {
     if (["Resolved", "Closed", "Cancelled"].includes(ticket.status)) {
       throw new Error("Cannot assign a closed ticket to a team");
     }
-    const team = await Team.findOne({ _id: action.value, isActive: true });
+    const [team, previousTeamRecord] = await Promise.all([
+      Team.findOne({ _id: action.value, isActive: true }),
+      ticket.team ? Team.findById(ticket.team).select("name members leader") : null,
+    ]);
     if (!team) throw new Error("Assignment target is no longer an active support team");
-    const previousTeam = idString(ticket.team) || "Unassigned";
-    if (previousTeam === team._id.toString() && !ticket.assignedTo) {
+    const previousTeamId = idString(ticket.team) || "Unassigned";
+    const previousTeamName = previousTeamRecord?.name || "Unassigned";
+    if (previousTeamId === team._id.toString() && !ticket.assignedTo) {
       return { type: action.type, status: "skipped", message: `Already assigned to ${team.name}` };
     }
+    const previousAssignee = ticket.assignedTo;
     ticket.team = team._id;
     ticket.assignedTo = null;
     await ticket.save();
@@ -141,9 +146,30 @@ async function executeAction({ action, rule, ticket, execution, actionIndex }) {
       ticket: ticket._id,
       performedBy: null,
       action: "team_assigned",
-      previousValue: previousTeam,
+      previousValue: previousTeamName,
       newValue: team.name,
     });
+    await notifyTicketTeams({
+      teams: [previousTeamRecord, team],
+      type: previousTeamRecord ? "ticket_reassigned" : "ticket_assigned",
+      title: `${previousTeamRecord ? "Team reassigned" : "Team assigned"}: ${ticket.ticketNumber}`,
+      message: previousTeamRecord
+        ? `"${ticket.title}" moved from ${previousTeamRecord.name} to ${team.name}.`
+        : `"${ticket.title}" was assigned to ${team.name}.`,
+      eventKey: `automation-team-assignment:${execution._id}:${actionIndex}`,
+      ticketId: ticket._id,
+      excludeUserIds: [previousAssignee],
+    });
+    if (previousAssignee) {
+      await notifyUsers({
+        recipients: [previousAssignee],
+        type: "ticket_reassigned",
+        title: `Reassigned: ${ticket.ticketNumber}`,
+        message: `"${ticket.title}" was moved to the ${team.name} team queue.`,
+        eventKey: `automation-team-assignment:${execution._id}:${actionIndex}:previous-assignee`,
+        ticketId: ticket._id,
+      });
+    }
     return { type: action.type, status: "succeeded", message: `Assigned to ${team.name}` };
   }
 

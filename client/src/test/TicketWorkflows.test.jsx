@@ -141,9 +141,15 @@ describe("ticket and admin frontend workflows", () => {
       if (url === "/tickets") {
         return Promise.resolve({ data: { data: { tickets: createdTickets } } });
       }
+      if (url === "/assets/options") return Promise.resolve({ data: { data: { assets: [] } } });
+      if (url === "/ticket-fields") return Promise.resolve({ data: { data: { fields: [] } } });
+      if (url === "/knowledge/suggestions") return Promise.resolve({ data: { data: { articles: [] } } });
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
     post.mockImplementation((url, payload) => {
+      if (url === "/tickets/duplicates/check") {
+        return Promise.resolve({ data: { data: { suggestions: [] } } });
+      }
       if (url === "/tickets") {
         const ticket = {
           _id: "t-refresh-1",
@@ -300,6 +306,67 @@ describe("ticket and admin frontend workflows", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel request" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith("/tickets/t1"));
+  });
+
+  it("lets staff persist a published knowledge article link on a ticket", async () => {
+    const user = userEvent.setup();
+    const article = {
+      _id: "kb1",
+      title: "Restore network access",
+      slug: "restore-network-access",
+      summary: "Troubleshooting steps for office network access.",
+      category: "Network",
+    };
+    let ticket = {
+      _id: "t1",
+      ticketNumber: "FT-1001",
+      type: "Service Request",
+      title: "Network access request",
+      description: "The employee needs network access restored.",
+      category: "Network",
+      priority: "Medium",
+      status: "Open",
+      createdBy: memberUser,
+      knowledgeArticles: [],
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: adminUser } } });
+      if (url === "/tickets/t1") return Promise.resolve({ data: { data: { ticket } } });
+      if (url === "/tickets/t1/comments") return Promise.resolve({ data: { data: { comments: [] } } });
+      if (url === "/tickets/t1/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      if (url === "/teams/workload") return Promise.resolve({ data: { data: { agents: [], teams: [] } } });
+      if (url === "/knowledge/articles") return Promise.resolve({ data: { data: { articles: [article] } } });
+      if (url === "/knowledge/suggestions") return Promise.resolve({ data: { data: { articles: [] } } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    post.mockImplementation((url, payload) => {
+      if (url === "/tickets/t1/knowledge-articles") {
+        expect(payload).toEqual({ articleId: article._id });
+        ticket = { ...ticket, knowledgeArticles: [article] };
+        return Promise.resolve({ data: { data: { ticket } } });
+      }
+      return Promise.reject(new Error(`Unexpected POST ${url}`));
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
+      </Routes>,
+      { initialEntries: ["/admin/tickets/t1"] },
+    );
+
+    expect(await screen.findByText("Network access request")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Link article" }));
+    await user.selectOptions(await screen.findByLabelText("Published article"), article._id);
+    await user.click(screen.getAllByRole("button", { name: "Link article" })[1]);
+
+    expect(await screen.findByRole("link", { name: /Restore network access/ })).toHaveAttribute(
+      "href",
+      "/knowledge/articles/restore-network-access",
+    );
+    expect(post).toHaveBeenCalledWith("/tickets/t1/knowledge-articles", { articleId: article._id });
   });
 
   it("lets admins update priority, assign tickets, and promote users", async () => {
@@ -722,6 +789,9 @@ describe("ticket and admin frontend workflows", () => {
       }
       if (url === "/tickets/t-edit/comments") return Promise.resolve({ data: { data: { comments: [] } } });
       if (url === "/tickets/t-edit/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      if (url === "/assets/options") return Promise.resolve({ data: { data: { assets: [] } } });
+      if (url === "/ticket-fields") return Promise.resolve({ data: { data: { fields: [] } } });
+      if (url === "/knowledge/suggestions") return Promise.resolve({ data: { data: { articles: [] } } });
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
     put.mockImplementation((_url, body) => {

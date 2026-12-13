@@ -21,6 +21,8 @@ const activitySchema = new mongoose.Schema(
         "major_incident_cleared",
         "related_linked",
         "related_unlinked",
+        "knowledge_article_linked",
+        "knowledge_article_unlinked",
         "service_requested",
         "approval_requested",
         "approved",

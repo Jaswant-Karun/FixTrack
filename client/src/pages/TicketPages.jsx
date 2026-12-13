@@ -31,6 +31,8 @@ const activityLabels = {
   major_incident_cleared: "Major incident cleared",
   related_linked: "Related incident linked",
   related_unlinked: "Related incident unlinked",
+  knowledge_article_linked: "Knowledge article linked",
+  knowledge_article_unlinked: "Knowledge article unlinked",
   service_requested: "Service requested",
   approval_requested: "Approval requested",
   approved: "Request approved",
@@ -466,6 +468,10 @@ export function TicketDetailPage({ admin = false, agent = false }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkCandidates, setLinkCandidates] = useState([]);
   const [selectedRelatedId, setSelectedRelatedId] = useState("");
+  const [knowledgeModalOpen, setKnowledgeModalOpen] = useState(false);
+  const [knowledgeCandidates, setKnowledgeCandidates] = useState([]);
+  const [selectedKnowledgeArticleId, setSelectedKnowledgeArticleId] = useState("");
+  const [knowledgeSaving, setKnowledgeSaving] = useState(false);
   const [approvalNote, setApprovalNote] = useState("");
   const [resolutionDetails, setResolutionDetails] = useState("");
   const [pendingResolve, setPendingResolve] = useState(false);
@@ -783,6 +789,48 @@ export function TicketDetailPage({ admin = false, agent = false }) {
     }
   };
 
+  const openKnowledgeLinkModal = async () => {
+    setKnowledgeModalOpen(true);
+    setSelectedKnowledgeArticleId("");
+    try {
+      const { data } = await api.get("/knowledge/articles", {
+        params: { category: ticket.category, limit: 30 },
+      });
+      const linkedIds = new Set((ticket.knowledgeArticles || []).map((article) => article._id));
+      setKnowledgeCandidates((data.data.articles || []).filter((article) => !linkedIds.has(article._id)));
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
+  const linkKnowledgeArticle = async (event) => {
+    event.preventDefault();
+    if (!selectedKnowledgeArticleId) return;
+    setKnowledgeSaving(true);
+    try {
+      const { data } = await api.post(`/tickets/${id}/knowledge-articles`, {
+        articleId: selectedKnowledgeArticleId,
+      });
+      setTicket(data.data.ticket);
+      setKnowledgeModalOpen(false);
+      notify("Knowledge article linked");
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    } finally {
+      setKnowledgeSaving(false);
+    }
+  };
+
+  const unlinkKnowledgeArticle = async (articleId) => {
+    try {
+      const { data } = await api.delete(`/tickets/${id}/knowledge-articles/${articleId}`);
+      setTicket(data.data.ticket);
+      notify("Knowledge article unlinked");
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
   const decideDuplicate = async (candidateId, decision) => {
     setDuplicateSavingId(candidateId);
     try {
@@ -978,6 +1026,45 @@ export function TicketDetailPage({ admin = false, agent = false }) {
             canSubmit={ticket.createdBy?._id === user?._id}
             onFeedbackChange={setFeedback}
           />
+          {(ticket.knowledgeArticles?.length > 0 || isStaff) && (
+            <Card className="p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-semibold text-navy-950">Linked knowledge articles</h2>
+                {isStaff && (
+                  <Button variant="secondary" onClick={openKnowledgeLinkModal}>
+                    <Link2 className="h-4 w-4" /> Link article
+                  </Button>
+                )}
+              </div>
+              {ticket.knowledgeArticles?.length ? (
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {ticket.knowledgeArticles.map((article) => (
+                    <li key={article._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <Link
+                        to={`/knowledge/articles/${article.slug}`}
+                        className="min-w-0 flex-1 text-sm font-medium text-brand-700 hover:underline"
+                      >
+                        <span className="block truncate">{article.title}</span>
+                        <span className="mt-0.5 block truncate text-xs font-normal text-slate-500">{article.summary}</span>
+                      </Link>
+                      {isStaff && (
+                        <Button
+                          variant="ghost"
+                          className="shrink-0"
+                          aria-label={`Unlink ${article.title}`}
+                          onClick={() => unlinkKnowledgeArticle(article._id)}
+                        >
+                          <Unlink className="h-4 w-4" /> Unlink
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-slate-500">No knowledge articles are linked to this ticket yet.</p>
+              )}
+            </Card>
+          )}
           <KnowledgeSuggestions category={ticket.category} search={`${ticket.title} ${ticket.description}`} />
           {ticket.type === "Incident" && (
             <DuplicateSuggestions
@@ -1393,6 +1480,46 @@ export function TicketDetailPage({ admin = false, agent = false }) {
             <div className="flex justify-end gap-3">
               <Button variant="secondary" onClick={() => setLinkOpen(false)} disabled={saving}>Close</Button>
               {linkCandidates.length > 0 && <Button type="submit" loading={saving} disabled={saving || !selectedRelatedId}>Link incident</Button>}
+            </div>
+          </form>
+        </Modal>
+      )}
+      {knowledgeModalOpen && (
+        <Modal
+          title="Link knowledge article"
+          onClose={() => !knowledgeSaving && setKnowledgeModalOpen(false)}
+          disableClose={knowledgeSaving}
+        >
+          <form onSubmit={linkKnowledgeArticle} className="space-y-4">
+            {knowledgeCandidates.length ? (
+              <Field
+                as="select"
+                label="Published article"
+                value={selectedKnowledgeArticleId}
+                onChange={(event) => setSelectedKnowledgeArticleId(event.target.value)}
+                required
+              >
+                <option value="">Choose an article...</option>
+                {knowledgeCandidates.map((article) => (
+                  <option key={article._id} value={article._id}>{article.title}</option>
+                ))}
+              </Field>
+            ) : (
+              <p className="text-sm text-slate-500">No additional published articles in this category can be linked.</p>
+            )}
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setKnowledgeModalOpen(false)} disabled={knowledgeSaving}>
+                Cancel
+              </Button>
+              {knowledgeCandidates.length > 0 && (
+                <Button
+                  type="submit"
+                  loading={knowledgeSaving}
+                  disabled={knowledgeSaving || !selectedKnowledgeArticleId}
+                >
+                  Link article
+                </Button>
+              )}
             </div>
           </form>
         </Modal>

@@ -274,6 +274,25 @@ describe("ticket workflows", () => {
     expect(activity.map((entry) => entry.action)).toContain("resolved");
   });
 
+  it("notifies team members when a ticket is assigned to their team queue", async () => {
+    const owner = await createUser();
+    const agent = await createUser({ role: "AGENT", name: "Team Queue Agent" });
+    const team = await Team.create({ name: "Network Queue", members: [agent._id] });
+    const ticket = await createTicket(owner);
+
+    const assigned = await request(app)
+      .patch(`/api/tickets/${ticket._id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ team: team._id.toString() });
+    const notification = await Notification.findOne({ recipient: agent._id, type: "ticket_assigned" });
+
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.data.ticket.team._id).toBe(team._id.toString());
+    expect(assigned.body.data.ticket.assignedTo).toBeNull();
+    expect(notification).toBeTruthy();
+    expect(notification.link).toBe(`/agent/tickets/${ticket._id}`);
+  });
+
   it("lets a creator cancel an open ticket without deleting its history", async () => {
     const owner = await createUser();
     const cookie = (

@@ -5,7 +5,11 @@ const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
 const KnowledgeArticle = require("../models/KnowledgeArticle");
-const { notifyUsers, notifyTicketParticipants } = require("../services/notificationService");
+const {
+  notifyUsers,
+  notifyTicketParticipants,
+  notifyTicketTeams,
+} = require("../services/notificationService");
 const { sendSuccess, recordActivity } = require("../utils/responses");
 const {
   derivePriorityFromAssessment,
@@ -658,12 +662,24 @@ async function assignTicket(req, res) {
   });
 
   if (teamChanged) {
-    await recordActivity({
+    const teamActivity = await recordActivity({
       ticket: ticket._id,
       performedBy: req.user._id,
       action: "team_assigned",
       previousValue: previousTeam?.name || "Unassigned team",
       newValue: targetTeam?.name || "Unassigned team",
+    });
+    await notifyTicketTeams({
+      teams: [previousTeam, targetTeam],
+      type: previousTeam ? "ticket_reassigned" : "ticket_assigned",
+      title: `${previousTeam ? "Team reassigned" : "Team assigned"}: ${ticket.ticketNumber}`,
+      message: previousTeam
+        ? `"${ticket.title}" moved from ${previousTeam.name} to ${targetTeam?.name || "the unassigned queue"}.`
+        : `"${ticket.title}" was assigned to ${targetTeam.name}.`,
+      eventKey: `ticket-team-assignment:${teamActivity._id}`,
+      ticketId: ticket._id,
+      excludeUserId: req.user._id,
+      excludeUserIds: assigneeChanged ? [assignedTo, previousAssignee?._id] : [],
     });
   }
 

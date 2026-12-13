@@ -249,7 +249,8 @@ describe("workflow automation", () => {
   it("executes every supported action, logs outcomes, and deduplicates replayed events", async () => {
     const owner = await createUser();
     const ownerCookie = await loginCookie(owner);
-    const team = await Team.create({ name: "Automation Assignment Team", members: [] });
+    const teamAgent = await createUser({ role: "AGENT", name: "Automation Team Agent" });
+    const team = await Team.create({ name: "Automation Assignment Team", members: [teamAgent._id] });
     const ruleResponse = await createRule({
       name: "Complete intake automation",
       trigger: "ticket_created",
@@ -275,6 +276,10 @@ describe("workflow automation", () => {
     const rule = ruleResponse.body.data.rule;
     const execution = await AutomationExecution.findOne({ rule: rule._id });
     const ticketCreatedActivity = await Activity.findOne({ ticket: ticketId, action: "created" });
+    const teamAssignmentNotification = await Notification.findOne({
+      recipient: teamAgent._id,
+      type: "ticket_assigned",
+    });
     const replay = await processAutomationEvent({
       ticket,
       trigger: "ticket_created",
@@ -290,6 +295,7 @@ describe("workflow automation", () => {
     expect(ticket.tags).toContain("needs-review");
     expect(ticket.escalationLevel).toBe(2);
     expect(notification.message).toContain("Support received your request");
+    expect(teamAssignmentNotification.message).toContain(team.name);
     expect(execution.status).toBe("succeeded");
     expect(execution.actionResults.map((result) => result.type)).toEqual([
       "assign_team",

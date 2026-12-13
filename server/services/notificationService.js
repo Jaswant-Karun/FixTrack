@@ -35,9 +35,13 @@ async function notifyUsers({
   ticketId = null,
   link = "",
   excludeUserId = null,
+  excludeUserIds = [],
 }) {
+  const excludedIds = new Set(
+    [excludeUserId, ...excludeUserIds].filter(Boolean).map(idString),
+  );
   const recipientIds = [...new Set((recipients || []).filter(Boolean).map(idString))]
-    .filter((id) => id !== idString(excludeUserId));
+    .filter((id) => !excludedIds.has(id));
   if (!recipientIds.length) return [];
 
   const users = await User.find({ _id: { $in: recipientIds } }).select("_id role");
@@ -75,4 +79,42 @@ async function notifyTicketParticipants({
   });
 }
 
-module.exports = { createNotification, notifyUsers, notifyTicketParticipants, ticketLink };
+async function notifyTicketTeams({
+  teams,
+  ticketId,
+  type,
+  title,
+  message,
+  eventKey,
+  excludeUserId = null,
+  excludeUserIds = [],
+}) {
+  const memberIds = [...new Set(
+    (teams || []).flatMap((team) => [...(team?.members || []), team?.leader])
+      .filter(Boolean)
+      .map(idString),
+  )];
+  if (!memberIds.length) return [];
+  const supportMembers = await User.find({
+    _id: { $in: memberIds },
+    role: { $in: ["AGENT", "ADMIN"] },
+  }).distinct("_id");
+  return notifyUsers({
+    recipients: supportMembers,
+    type,
+    title,
+    message,
+    eventKey,
+    ticketId,
+    excludeUserId,
+    excludeUserIds,
+  });
+}
+
+module.exports = {
+  createNotification,
+  notifyUsers,
+  notifyTicketParticipants,
+  notifyTicketTeams,
+  ticketLink,
+};

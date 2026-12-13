@@ -20,7 +20,7 @@ const createTicketRules = [
   body("title").trim().isLength({ min: 4, max: 120 }).withMessage("Title must be 4 to 120 characters"),
   body("description").trim().isLength({ min: 10, max: 5000 }).withMessage("Description must be 10 to 5000 characters"),
   body("category").isIn(categories).withMessage("Choose a valid category"),
-  body("type").optional().isIn(ticketTypes).withMessage("Choose a valid ticket type"),
+  body("type").optional().isIn(["Incident"]).withMessage("Service requests must be submitted through the service catalog"),
   body("priority").optional().isIn(priorities).withMessage("Choose a valid priority"),
   body("impact").optional().isIn(impactLevels).withMessage("Choose a valid impact level"),
   body("urgency").optional().isIn(urgencyLevels).withMessage("Choose a valid urgency level"),
