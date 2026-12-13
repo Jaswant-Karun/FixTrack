@@ -81,10 +81,10 @@ FixTrack/
     ├── package.json
     ├── vitest.config.js
     ├── config/           MongoDB connect & disconnect management
-    ├── controllers/      authController, ticketController, adminController
+    ├── controllers/      authController, ticketController, assetController, adminController
     ├── middleware/       auth, errorHandler, requestLogger, validate
-    ├── models/           User, Ticket, Comment, Activity
-    ├── routes/           authRoutes, ticketRoutes, adminRoutes
+    ├── models/           User, Ticket, Asset, AssetHistory, Comment, Activity
+    ├── routes/           authRoutes, ticketRoutes, assetRoutes, adminRoutes
     ├── scripts/          promoteAdmin CLI
     ├── services/         healthService
     ├── tests/            Supertest & Mongoose integration suites
@@ -95,7 +95,8 @@ FixTrack/
 ## 8. Database models
 Full schema definitions, relationships, and indexes are documented in [docs/database-design.md](docs/database-design.md):
 - **`User`**: `name`, unique lowercase `email`, hashed `password` (`select: false`), `role` (`USER` | `ADMIN`, default `USER`), `timestamps`.
-- **`Ticket`**: unique `ticketNumber` (`FT-*`), `title`, `description`, `category`, `priority`, `status`, `createdBy`, `assignedTo`, `resolutionDetails`, `resolvedAt`, `timestamps`.
+- **`Ticket`**: unique `ticketNumber` (`FT-*`), `title`, `description`, `category`, `priority`, `status`, `createdBy`, `assignedTo`, optional related `asset`, `resolutionDetails`, `resolvedAt`, `timestamps`.
+- **`Asset` / `AssetHistory`**: real inventory and assignment records, warranty dates, maintenance notes, and immutable actor-attributed change history.
 - **`Comment`**: `ticket`, `author`, `content`, `timestamps`.
 - **`Activity`**: `ticket`, `performedBy`, `action`, `previousValue`, `newValue`, `timestamps`.
 
@@ -134,6 +135,8 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `GET` | `/api/assets` | Authenticated | Search, filter, and paginate assets; members see assigned assets only |
 | `GET` | `/api/assets/:id` | Authorized viewer | View an asset and related tickets |
 | `GET` | `/api/assets/:id/history` | `AGENT`/`ADMIN` | View paginated asset audit and maintenance history |
+| `GET` | `/api/assets/options` | Authenticated | List eligible assets visible to the user for ticket linking |
+| `GET` | `/api/assets/assignees` | `AGENT`/`ADMIN` | List existing accounts available for asset assignment |
 | `GET` | `/api/assets/warranty-alerts` | `AGENT`/`ADMIN` | List actual assets with expired or soon-to-expire warranties |
 | `POST` / `PATCH` | `/api/assets` and `/api/assets/:id` | `AGENT`/`ADMIN` | Create or update asset details |
 | `PATCH` | `/api/assets/:id/assignment` | `AGENT`/`ADMIN` | Assign or unassign an asset to an existing account |

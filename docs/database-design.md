@@ -1,6 +1,6 @@
 # FixTrack Database Design
 
-FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, and `activities` collections.
+FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, `activities`, `assets`, and `assethistories` collections.
 
 ## Entity Relationships
 

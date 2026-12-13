@@ -264,6 +264,8 @@ async function addMaintenance(req, res) {
   const asset = await Asset.findById(req.params.id);
   if (!asset) throw httpError("Asset not found", 404);
   const maintenanceDate = req.body.maintenanceDate ? new Date(req.body.maintenanceDate) : new Date();
+  asset.updatedBy = req.user._id;
+  await asset.save();
   const history = await writeHistory({
     asset,
     actor: req.user,
