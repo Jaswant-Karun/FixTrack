@@ -266,6 +266,11 @@ async function updateStatus(req, res) {
 
   const previousStatus = ticket.status;
   ticket.status = nextStatus;
+  if (nextStatus === "Resolved" && !ticket.resolvedAt) {
+    ticket.resolvedAt = new Date();
+  } else if (nextStatus === "Open" || nextStatus === "In Progress") {
+    ticket.resolvedAt = null;
+  }
   if (req.body.resolutionDetails?.trim()) {
     ticket.resolutionDetails = req.body.resolutionDetails.trim();
   }

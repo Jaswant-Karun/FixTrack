@@ -9,7 +9,13 @@ const router = express.Router();
 router.use(authenticate, requireRole("ADMIN"));
 
 router.get("/dashboard", asyncHandler(adminController.dashboard));
-router.get("/analytics", asyncHandler(adminController.analytics));
+router.get(
+  "/analytics",
+  query("createdFrom").optional({ values: "falsy" }).isISO8601().withMessage("Start date must be a valid ISO date"),
+  query("createdTo").optional({ values: "falsy" }).isISO8601().withMessage("End date must be a valid ISO date"),
+  validate,
+  asyncHandler(adminController.analytics),
+);
 router.get(
   "/users",
   query("page").optional({ values: "falsy" }).isInt({ min: 1 }).withMessage("Page must be a positive integer"),

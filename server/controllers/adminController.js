@@ -112,20 +112,128 @@ async function updateUserRole(req, res, next) {
   return sendSuccess(res, { user: target });
 }
 
-async function analytics(_req, res) {
-  const [ticketsByDay, priorities, statuses] = await Promise.all([
+function buildDateRangeFilter(createdFrom, createdTo) {
+  if (!createdFrom && !createdTo) return {};
+  const range = {};
+  if (createdFrom) {
+    range.$gte = new Date(createdFrom);
+  }
+  if (createdTo) {
+    const end = new Date(createdTo);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(createdTo)) {
+      end.setUTCHours(23, 59, 59, 999);
+    }
+    range.$lte = end;
+  }
+  return { createdAt: range };
+}
+
+async function analytics(req, res) {
+  const { createdFrom = "", createdTo = "" } = req.query;
+  const baseFilter = buildDateRangeFilter(createdFrom, createdTo);
+  const trendCreatedFilter =
+    createdFrom || createdTo
+      ? baseFilter
+      : { createdAt: { $gte: new Date(Date.now() - 29 * 24 * 60 * 60 * 1000) } };
+  const resolvedRangeFilter = {
+    ...baseFilter,
+    resolvedAt: { $ne: null },
+    $expr: { $gte: ["$resolvedAt", "$createdAt"] },
+  };
+  const resolutionTrendFilter =
+    createdFrom || createdTo
+      ? resolvedRangeFilter
+      : {
+          resolvedAt: { $gte: new Date(Date.now() - 29 * 24 * 60 * 60 * 1000) },
+          $expr: { $gte: ["$resolvedAt", "$createdAt"] },
+        };
+
+  const [
+    total,
+    critical,
+    ticketsByDay,
+    resolutionsByDay,
+    priorities,
+    statuses,
+    categories,
+    resolutionStats,
+    workload,
+    unassigned,
+  ] = await Promise.all([
+    Ticket.countDocuments(baseFilter),
+    Ticket.countDocuments({ ...baseFilter, priority: "Critical" }),
     Ticket.aggregate([
-      { $match: { createdAt: { $gte: new Date(Date.now() - 29 * 24 * 60 * 60 * 1000) } } },
+      { $match: trendCreatedFilter },
       { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, count: { $sum: 1 } } },
       { $sort: { _id: 1 } },
     ]),
-    Ticket.aggregate([{ $group: { _id: "$priority", count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
-    Ticket.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    Ticket.aggregate([
+      { $match: resolutionTrendFilter },
+      { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$resolvedAt" } }, count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+    Ticket.aggregate([
+      { $match: baseFilter },
+      { $group: { _id: "$priority", count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+    Ticket.aggregate([
+      { $match: baseFilter },
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+    Ticket.aggregate([
+      { $match: baseFilter },
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ]),
+    Ticket.aggregate([
+      { $match: resolvedRangeFilter },
+      {
+        $group: {
+          _id: null,
+          avgMs: { $avg: { $subtract: ["$resolvedAt", "$createdAt"] } },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    Ticket.aggregate([
+      { $match: { ...baseFilter, assignedTo: { $ne: null }, status: { $in: ["Open", "In Progress"] } } },
+      { $group: { _id: "$assignedTo", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 10 },
+      { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
+      { $unwind: "$user" },
+      { $project: { _id: 0, name: "$user.name", count: 1 } },
+    ]),
+    Ticket.countDocuments({ ...baseFilter, assignedTo: null, status: { $in: ["Open", "In Progress"] } }),
   ]);
+
+  const statusCounts = Object.fromEntries(statuses.map(({ _id, count }) => [_id, count]));
+  const resolutionSummary = resolutionStats[0];
+  const avgResolutionHours =
+    resolutionSummary && resolutionSummary.count > 0
+      ? Number((resolutionSummary.avgMs / 3600000).toFixed(1))
+      : null;
+
   return sendSuccess(res, {
+    summary: {
+      total,
+      open: statusCounts.Open || 0,
+      inProgress: statusCounts["In Progress"] || 0,
+      resolved: statusCounts.Resolved || 0,
+      closed: statusCounts.Closed || 0,
+      critical,
+      avgResolutionHours,
+      resolvedWithDurationCount: resolutionSummary?.count || 0,
+    },
     ticketsByDay: ticketsByDay.map(({ _id, count }) => ({ date: _id, count })),
+    resolutionsByDay: resolutionsByDay.map(({ _id, count }) => ({ date: _id, count })),
     priorities: priorities.map(({ _id, count }) => ({ name: _id, value: count })),
     statuses: statuses.map(({ _id, count }) => ({ name: _id, value: count })),
+    categories: categories.map(({ _id, count }) => ({ name: _id, value: count })),
+    workload,
+    unassigned,
   });
 }
 

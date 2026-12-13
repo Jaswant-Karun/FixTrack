@@ -16,6 +16,7 @@ const ticketSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     resolutionDetails: { type: String, trim: true, maxlength: 3000, default: "" },
+    resolvedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
