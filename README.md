@@ -16,6 +16,7 @@ FixTrack provides a role-based web workspace built on MongoDB, Express, React, a
 - **Ticket Lifecycle**: Unique `FT-*` ticket numbers, categories (`Hardware`, `Software`, `Network`, `Account Access`, `Other`), priorities (`Low`, `Medium`, `High`, `Critical`), statuses (`Open`, `In Progress`, `Resolved`, `Closed`, `Cancelled`), ownership isolation, and resolution retention.
 - **Discovery & Search**: Server-side search (ticket number, title, description), multi-filter combinations (status, category, priority, assignee, creation date range), severity-ordered priority sorting, pagination, and 300ms debounced frontend search.
 - **Team Collaboration**: Chronological public replies and staff-only internal notes, participant/team `@email` mentions, ticket followers, and activity timelines with private-note visibility filtering.
+- **Workflow Automation**: Administrator-managed rules use allowlisted ticket/SLA triggers, equality conditions, fixed supported actions, idempotent event processing, and persistent success/failure history; arbitrary user code is never executed.
 - **Notification Center**: Persistent, recipient-scoped ticket, comment/mention, SLA, approval, and major-incident notifications with read/unread controls, filters, pagination, and in-app navigation.
 - **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
 - **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
@@ -116,6 +117,11 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `GET` / `POST` | `/api/tickets/:id/comments` | Authorized ticket readers; only `AGENT`/`ADMIN` may post internal notes | Read visible chronological comments or post a public reply/private note |
 | `GET` | `/api/tickets/:id/activity` | Authorized ticket readers | Read collaboration history; internal-note activity is hidden from `USER` |
 | `GET` / `POST` / `DELETE` | `/api/tickets/:id/follow` | Authorized ticket readers | Read follow state, follow, or unfollow a ticket |
+| `GET` / `POST` | `/api/automations` | Admin | List or create validated automation rules |
+| `GET` / `PUT` | `/api/automations/:id` | Admin | Read or edit an automation rule |
+| `PATCH` | `/api/automations/:id/enabled` | Admin | Enable or disable a rule |
+| `POST` | `/api/automations/:id/test` | Admin | Evaluate rule conditions against a ticket without running actions |
+| `GET` | `/api/automations/:id/executions` | Admin | View paginated execution history, including failures |
 | `GET` | `/api/admin/dashboard` | Admin | Summary counts, `totalUsers`, `criticalAlerts`, distributions, workload, recent activity |
 | `GET` | `/api/admin/analytics` | Admin | MongoDB-aggregated KPIs (`avgResolutionHours`), trends, distributions, workload (`createdFrom`, `createdTo`) |
 | `GET` | `/api/admin/users` | Admin | Search, filter, and paginate users with `ticketCount` |

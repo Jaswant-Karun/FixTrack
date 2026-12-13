@@ -15,12 +15,15 @@ User (1) ────< performs (performedBy) ─ (N) Activity
 Ticket (1) ──< has (ticket) ─────────── (N) Comment
 Ticket (1) ──< logs (ticket) ────────── (N) Activity
 User (1) ────< receives (recipient) ── (N) Notification
+AutomationRule (1) ──< records (rule) ── (N) AutomationExecution
+Ticket (1) ──< triggers (ticket) ────── (N) AutomationExecution
 ```
 
 - A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
 - A **Team** has support-user members and an optional leader, and can route many **Tickets**.
 - A **Ticket** belongs to one creator (`createdBy`), optionally references one assignee (`assignedTo`) and one team (`team`), and owns chronological **Comments** and immutable **Activity** audit events.
 - A **Notification** belongs to one recipient (`recipient`) and optionally links to a ticket; unique event keys make repeated event processing idempotent.
+- An **AutomationRule** defines allowlisted triggers, equality conditions, and fixed actions. **AutomationExecution** stores the rule/ticket, unique source-event key, condition results, action results, status, and failure details.
 
 ## Schemas & Constraints
 
@@ -106,6 +109,29 @@ User (1) ────< receives (recipient) ── (N) Notification
 | `isRead` | Boolean | `default: false`, indexed | Read/unread state |
 | `eventKey` | String | Unique, sparse | Prevents duplicate persisted records for the same event |
 | `createdAt` | Date | Timestamp | Event display and ordering |
+
+### 7. `AutomationRule` (`server/models/AutomationRule.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `name`, `description` | String | Length-limited | Administrator-managed display text |
+| `trigger` | String | Fixed enum | Ticket create, priority/status change, category match, or SLA threshold |
+| `slaThreshold` | String | `warning` or `breach` | Required only for SLA threshold triggers |
+| `conditions` | Array | Field/operator/value allowlist | Priority, category, status, or assigned team equals; all conditions must match |
+| `actions` | Array | Fixed action enum and validated values | Team assignment, priority, tag, recipient-scoped notification, or escalation |
+| `enabled` | Boolean | `default: true`, indexed | Disabled rules are not evaluated |
+| `createdBy`, `updatedBy` | ObjectId | `ref: "User"`, required | Authenticated administrator |
+
+### 8. `AutomationExecution` (`server/models/AutomationExecution.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `rule`, `ticket` | ObjectId | Required references | Rule and affected ticket |
+| `eventKey` | String | Required, unique with `rule` | Prevents replaying the same rule for one source event |
+| `status` | String | `running`, `succeeded`, `failed`, or `skipped` | Execution lifecycle |
+| `conditionResults`, `actionResults` | Array | Typed result records | Records evaluation and individual allowlisted action outcomes |
+| `error` | String | `maxlength: 1000` | Failure detail surfaced to administrators |
+| `startedAt`, `finishedAt` | Date | Timestamp fields | Execution timing |
+
+- Automation action handlers do not recursively emit their own field-change triggers. SLA warning/breach events remain guarded by the SLA service's atomic event claims.
 
 - **Indexes**: unique sparse `eventKey`; `{ recipient: 1, isRead: 1, createdAt: -1 }` and `{ recipient: 1, type: 1, createdAt: -1 }` for scoped feeds and filters.
 

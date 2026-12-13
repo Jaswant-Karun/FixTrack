@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, Check, Clock3, FlaskConical, Pencil, Plus, Save, ToggleLeft, Trash2, Workflow, X } from "lucide-react";
+import { Activity, Clock3, FlaskConical, Pencil, Plus, Save, ToggleLeft, Trash2, Workflow, X } from "lucide-react";
 import { Button, Card, EmptyState, ErrorState, Field, PageHeader } from "../components/ui";
 import { useToast } from "../context/ToastContext";
 import api, { getErrorMessage } from "../services/api";
@@ -181,7 +181,7 @@ export default function AutomationPage() {
   };
 
   const viewHistory = async (rule) => {
-    if (historyRule === rule._id && history.length) {
+    if (historyRule === rule._id) {
       setHistoryRule("");
       return;
     }

@@ -693,6 +693,9 @@ export function TicketDetailPage({ admin = false, agent = false }) {
                     </span>
                   )}
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{ticket.category}</span>
+                  {ticket.tags?.map((tag) => (
+                    <span key={tag} className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{tag}</span>
+                  ))}
                 </div>
                 <h2 className="mt-5 text-lg font-semibold text-navy-950">Issue description</h2>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{ticket.description}</p>
