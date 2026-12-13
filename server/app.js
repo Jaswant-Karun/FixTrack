@@ -9,12 +9,25 @@ const { getHealthStatus } = require("./services/healthService");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
+const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
 
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(Object.assign(new Error("Origin not allowed by CORS"), { statusCode: 403 }));
+    },
     credentials: true,
   }),
 );

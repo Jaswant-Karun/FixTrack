@@ -1,45 +1,60 @@
-# FixTrack
+# FixTrack — Smart Issue & Service Request Management Platform
 
 **Report. Track. Resolve. Improve.**
 
-FixTrack is a full-stack issue and service request management platform built with the MERN stack. Members can report technical issues, monitor progress, collaborate with support staff through comments, and review an immutable activity timeline. Administrators can triage incoming tickets, update priorities and statuses, assign support owners, manage user roles, and analyze live database-backed metrics.
+## 1. Project title
+**FixTrack** — Centralized MERN Issue & Service Request Management Platform.
 
-## Problem statement
+## 2. Problem statement
+Teams and organizations frequently track technical issues and internal service requests across scattered emails, chat threads, and spreadsheets. Requests get lost without unique tracking numbers, users lack visibility into ownership and resolution progress, and administrators lack a reliable audit trail or real-time operational analytics.
 
-Organizations and teams often rely on fragmented emails, chat threads, or spreadsheets to report technical issues and service requests. Without a centralized system, requests are easily lost, priorities are unclear, requesters lack visibility into progress, and support administrators have no reliable audit trail or real-time workload analytics. FixTrack solves this by providing role-based self-service issue reporting, structured triage workflows, immutable activity tracking, and MongoDB-backed operational analytics in a responsive web workspace.
+## 3. Solution overview
+FixTrack provides a role-based web workspace built on MongoDB, Express, React, and Node.js. Members submit structured service requests, track live progress, collaborate with support staff through comments, and view immutable activity histories. Administrators triage incoming tickets, assign owners, update priorities and statuses with resolution notes, manage user roles, and monitor real MongoDB-backed operational analytics.
 
-## Features
+## 4. Key features
+- **Authentication & RBAC**: Registration, login, logout, session restoration (`HttpOnly` JWT cookies), `bcryptjs` password hashing, rate-limited auth endpoints, and strict backend role enforcement (`USER` / `ADMIN`).
+- **Ticket Lifecycle**: Unique `FT-*` ticket numbers, categories (`Hardware`, `Software`, `Network`, `Account Access`, `Other`), priorities (`Low`, `Medium`, `High`, `Critical`), statuses (`Open`, `In Progress`, `Resolved`, `Closed`, `Cancelled`), ownership isolation, and resolution retention.
+- **Discovery & Search**: Server-side search (ticket number, title, description), multi-filter combinations (status, category, priority, assignee, creation date range), severity-ordered priority sorting, pagination, and 300ms debounced frontend search.
+- **Comments & Immutable Activity History**: Chronological ticket conversations and vertical audit timelines recording creation, edits, priority changes, assignments, status transitions, comments, and resolutions.
+- **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
+- **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
 
-- JWT authentication using an HttpOnly cookie; passwords are hashed with bcrypt.
-- User/admin authorization enforced by the API.
-- Ticket creation, search, filters, sorting, pagination, status and priority management.
-- Ownership-protected ticket details, comments, assignment, and activity history.
-- User cancellation retains the ticket and audit history with a `Cancelled` status.
-- Admin role management with safeguards against removing the final administrator.
-- MongoDB-backed dashboard counts and analytics.
-- Responsive layouts for public, member, and administrator workflows.
-- Backend API integration tests and focused frontend workflow tests.
+## 5. Technology stack
+- **Frontend**: React 18, Vite 8, React Router DOM 7, Tailwind CSS 3, Axios, Lucide React, Recharts.
+- **Backend**: Node.js 22+, Express 4, MongoDB, Mongoose 9, `jsonwebtoken`, `bcryptjs`, `express-validator`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit`.
+- **Testing & QA**: Vitest, Supertest, `mongodb-memory-server`, React Testing Library, `jsdom`.
 
-## Technology
+## 6. Architecture diagram
 
-- Client: React 18, Vite, React Router, Tailwind CSS, Axios, Lucide, Recharts.
-- Server: Node.js, Express, Mongoose, MongoDB, JWT, bcryptjs, express-validator.
-- Tests: Vitest, Supertest, mongodb-memory-server, React Testing Library.
+```mermaid
+flowchart LR
+    U["Browser (React + Vite SPA)"] -->|Axios + HttpOnly Cookie /api/*| P["Vite Proxy (dev) / Vercel (prod)"]
+    P -->|REST + CORS + Helmet| E["Express API (server/)"]
+    E -->|JWT verify + RBAC| M["Auth & Role Middleware"]
+    M --> C["Controllers & Validators"]
+    C -->|Mongoose ODM| DB[("MongoDB / Atlas")]
+```
 
-## Folder structure
+## 7. Folder structure
 
 ```text
 FixTrack/
 ├── .env.example
 ├── .gitignore
+├── render.yaml
 ├── package.json
 ├── README.md
+├── SECURITY.md
+├── TESTING.md
 ├── docs/
-│   └── database-design.md
+│   ├── database-design.md
+│   └── deployment.md
 ├── screenshots/
 │   ├── landing.png
 │   └── landing-mobile.png
 ├── client/
+│   ├── .env.example
+│   ├── vercel.json
 │   ├── index.html
 │   ├── package.json
 │   ├── tailwind.config.js
@@ -48,11 +63,11 @@ FixTrack/
 │       ├── App.jsx
 │       ├── main.jsx
 │       ├── styles.css
-│       ├── components/   Shared UI, Modal, skeletons, navigation guards, ticket forms and tables
-│       ├── context/      Authentication and toast providers
-│       ├── layouts/      Responsive authenticated workspace shell
-│       ├── pages/        Public (Landing, NotFound), Auth, Dashboards, Tickets, Profile, Admin
-│       ├── services/     Axios API client, authService, and query parameter helpers
+│       ├── components/   Shared UI primitives, Modal, skeletons, guards, TicketForm, TicketTable
+│       ├── context/      AuthContext, ToastContext
+│       ├── layouts/      AppLayout (desktop sidebar + mobile drawer)
+│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, ProfilePage, AdminPages
+│       ├── services/     Axios client, authService, cleanParams
 │       └── test/         React Testing Library workflow tests
 └── server/
     ├── .env.example
@@ -61,165 +76,143 @@ FixTrack/
     ├── server.js
     ├── package.json
     ├── vitest.config.js
-    ├── config/           MongoDB connection and disconnect management
-    ├── controllers/      Authentication, ticket and admin workflows
-    ├── middleware/       Authentication, role checks, request logging, validation and errors
-    ├── models/           User, Ticket, Comment and Activity
-    ├── routes/           REST API routes
-    ├── scripts/          Administrative maintenance commands
-    ├── services/         Health status and shared service helpers
-    ├── tests/            Supertest integration tests
-    ├── utils/            Async wrapper and response/activity helpers
-    └── validators/       express-validator request rules
+    ├── config/           MongoDB connect & disconnect management
+    ├── controllers/      authController, ticketController, adminController
+    ├── middleware/       auth, errorHandler, requestLogger, validate
+    ├── models/           User, Ticket, Comment, Activity
+    ├── routes/           authRoutes, ticketRoutes, adminRoutes
+    ├── scripts/          promoteAdmin CLI
+    ├── services/         healthService
+    ├── tests/            Supertest & Mongoose integration suites
+    ├── utils/            asyncHandler, sendSuccess, recordActivity
+    └── validators/       express-validator rule sets
 ```
 
-## Architecture
+## 8. Database models
+Full schema definitions, relationships, and indexes are documented in [docs/database-design.md](docs/database-design.md):
+- **`User`**: `name`, unique lowercase `email`, hashed `password` (`select: false`), `role` (`USER` | `ADMIN`, default `USER`), `timestamps`.
+- **`Ticket`**: unique `ticketNumber` (`FT-*`), `title`, `description`, `category`, `priority`, `status`, `createdBy`, `assignedTo`, `resolutionDetails`, `resolvedAt`, `timestamps`.
+- **`Comment`**: `ticket`, `author`, `content`, `timestamps`.
+- **`Activity`**: `ticket`, `performedBy`, `action`, `previousValue`, `newValue`, `timestamps`.
 
-FixTrack separates the React SPA client (`client/`) from the REST API (`server/`):
-- **Authentication & Authorization**: `POST /api/auth/login` and `POST /api/auth/register` set an HttpOnly JWT cookie (`fixtrack_token`), with Bearer token header support as well. Middleware (`authenticate` and `requireRole`) derives identity and role solely from the verified JWT and persisted `User` record.
-- **Data Integrity**: `Ticket` generates unique `FT-*` ticket numbers, `Activity` stores immutable audit events for ticket creation, edits, priority changes, assignments, status changes, comments, and resolutions, and `Comment` stores conversation entries.
-- **Analytics**: All dashboard and analytics metrics are computed directly from MongoDB via Mongoose `countDocuments` and `aggregate` pipelines.
+## 9. API documentation
 
-## Requirements
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | Public (rate-limited) | Register a member account (`USER`) |
+| `POST` | `/api/auth/login` | Public (rate-limited) | Authenticate and set `fixtrack_token` cookie |
+| `POST` | `/api/auth/logout` | Public | Clear session cookie |
+| `GET` | `/api/auth/me` | Authenticated | Return current user profile |
+| `PATCH` | `/api/auth/profile` | Authenticated | Update name and email |
+| `POST` | `/api/tickets` | Authenticated | Create a new ticket |
+| `GET` | `/api/tickets` | Authenticated | List scoped tickets with `page`, `limit`, `search`, `status`, `category`, `priority`, `assignedTo`, `createdFrom`, `createdTo`, `sortBy`, `order` |
+| `GET` | `/api/tickets/summary` | Authenticated | User status counts and recent activity |
+| `GET` | `/api/tickets/:id` | Owner, assignee, or admin | Retrieve ticket details |
+| `PUT` | `/api/tickets/:id` | Owner (`Open` only) or admin | Update ticket fields (admins may update `priority` & `resolutionDetails`) |
+| `DELETE` | `/api/tickets/:id` | Owner (`Open` only) or admin | Cancel open ticket without deleting history |
+| `PATCH` | `/api/tickets/:id/status` | Admin | Transition status & record resolution details |
+| `PATCH` | `/api/tickets/:id/assign` | Admin | Assign or unassign an administrator |
+| `GET` / `POST` | `/api/tickets/:id/comments` | Owner, assignee, or admin | Read chronological comments or post a reply |
+| `GET` | `/api/tickets/:id/activity` | Owner, assignee, or admin | Read immutable audit timeline |
+| `GET` | `/api/admin/dashboard` | Admin | Summary counts, `totalUsers`, `criticalAlerts`, distributions, workload, recent activity |
+| `GET` | `/api/admin/analytics` | Admin | MongoDB-aggregated KPIs (`avgResolutionHours`), trends, distributions, workload (`createdFrom`, `createdTo`) |
+| `GET` | `/api/admin/users` | Admin | Search, filter, and paginate users with `ticketCount` |
+| `PATCH` | `/api/admin/users/:id/role` | Admin | Grant or revoke `ADMIN` role (with self/last-admin safeguards) |
+| `GET` | `/api/health` | Public | API and MongoDB connection status |
 
-- Node.js 22 or newer and npm.
-- MongoDB 7 or a MongoDB-compatible URI reachable from the API.
-
-## Installation
+## 10. Local installation
 
 ```powershell
 npm run install:all
-Copy-Item .env.example server\.env
+Copy-Item server\.env.example server\.env
 ```
 
-Edit `server\.env` and set `MONGODB_URI` and a long random `JWT_SECRET`. For production, set `NODE_ENV=production` and `COOKIE_SECURE=true`; serve the client and API over HTTPS.
-
-Start MongoDB, then run both applications from the project root:
-
-```powershell
-npm run dev
-```
-
-The Vite client is available at `http://localhost:5173`; the API listens on `http://localhost:5000`. The Vite development server proxies `/api` requests to the API. To run either service separately, use `npm run dev:client` or `npm run dev:server` (or `npm --prefix server start` for non-nodemon startup).
+Edit `server\.env` and set `MONGODB_URI` and a random `JWT_SECRET` (at least 32 characters). Start MongoDB locally (or point `MONGODB_URI` to MongoDB Atlas).
 
 ### Administrator setup
-
-Public registration always creates a member account. Create an account through the app first, then grant it administrator access from a trusted machine with the configured database:
+Public registration always assigns `USER`. To promote an existing account to `ADMIN` from a trusted environment:
 
 ```powershell
 npm --prefix server run admin:promote -- admin@example.com
 ```
 
-This command only promotes an existing account; it does not create credentials or expose a public administrator-registration endpoint.
+## 11. Environment variables
 
-## Environment variables
-
+### Backend (`server/.env`)
 | Variable | Required | Description |
 | --- | --- | --- |
-| `NODE_ENV` | No | Runtime mode; use `production` for deployment. |
-| `PORT` | No | API port (default `5000`). |
-| `CLIENT_ORIGIN` | No | Allowed browser origin (default `http://localhost:5173`). |
-| `MONGODB_URI` | Yes | MongoDB connection URI. |
-| `JWT_SECRET` | Yes | Private signing secret; use a long random value. |
-| `JWT_EXPIRES_IN` | No | JWT lifetime accepted by `jsonwebtoken` (default `1d`). |
-| `COOKIE_SECURE` | No | Set `true` when the site uses HTTPS. |
+| `NODE_ENV` | No | `development` or `production` |
+| `PORT` | No | API port (default `5000`) |
+| `CLIENT_ORIGIN` | No | Comma-separated allowed frontend origins (default `http://localhost:5173`) |
+| `MONGODB_URI` | Yes | Local MongoDB or MongoDB Atlas connection URI |
+| `JWT_SECRET` | Yes | Private signing secret (32+ characters) |
+| `JWT_EXPIRES_IN` | No | JWT lifetime (default `1d`) |
+| `COOKIE_SECURE` | Production | Must be `true` in production (`HTTPS`) |
+| `COOKIE_SAME_SITE` | No | `lax` (same-site/dev) or `none` (cross-origin Vercel + Render with `COOKIE_SECURE=true`) |
 
-Never commit `server\.env` or put production credentials in client-side environment variables.
+### Frontend (`client/.env`)
+| Variable | Required | Description |
+| --- | --- | --- |
+| `VITE_API_URL` | Prod | Backend API base URL (e.g. `https://your-api.onrender.com/api`; defaults to `/api` for Vite proxy) |
 
-## API
-
-All responses use JSON. Validation errors return HTTP 422 with field details; unauthenticated requests return 401 and role/ownership failures return 403 or 404 as appropriate.
-
-| Method | Path | Access | Purpose |
-| --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | Public, rate-limited | Create a member account |
-| `POST` | `/api/auth/login` | Public, rate-limited | Start an HttpOnly-cookie session |
-| `POST` | `/api/auth/logout` | Public | Clear the session cookie |
-| `GET` | `/api/auth/me` | Authenticated | Return the current profile |
-| `PATCH` | `/api/auth/profile` | Authenticated | Update name/email |
-| `POST` | `/api/tickets` | Authenticated | Create a ticket |
-| `GET` | `/api/tickets` | Authenticated | List owned/assigned tickets or all tickets for admins; supports `page`, `limit`, `search`, `status`, `category`, `priority`, `assignedTo`, `sortBy`, and `order` |
-| `GET` | `/api/tickets/summary` | Authenticated | Return database-backed status counts |
-| `GET` | `/api/tickets/:id` | Owner, assignee, or admin | Read ticket details |
-| `PUT` | `/api/tickets/:id` | Owner (open only) or admin | Update eligible ticket fields |
-| `DELETE` | `/api/tickets/:id` | Owner (open only) or admin | Cancel an open ticket without erasing its history |
-| `PATCH` | `/api/tickets/:id/status` | Admin | Change status and resolution details |
-| `PATCH` | `/api/tickets/:id/assign` | Admin | Assign/unassign an administrator |
-| `GET` / `POST` | `/api/tickets/:id/comments` | Owner, assignee, or admin | Read or add comments |
-| `GET` | `/api/tickets/:id/activity` | Owner, assignee, or admin | Read immutable activity history |
-| `GET` | `/api/admin/dashboard` | Admin | Summary, category/status distribution, workload and recent activity |
-| `GET` | `/api/admin/analytics` | Admin | Metrics (`total`, `open`, `inProgress`, `resolved`, `closed`, `critical`, `avgResolutionHours`), trends, distributions, and workload; supports `createdFrom` & `createdTo` |
-| `GET` | `/api/admin/users` | Admin | Search and paginate users |
-| `PATCH` | `/api/admin/users/:id/role` | Admin | Grant/revoke administrator role |
-| `GET` | `/api/health` | Public | API health check |
-
-Ticket categories are Hardware, Software, Network, Account Access, and Other. Priorities are Low, Medium, High, and Critical. Statuses are Open, In Progress, Resolved, Closed, and Cancelled. Resolution details are required when an administrator resolves a ticket.
-
-### Example payloads
-
-Create ticket (`POST /api/tickets`):
-
-```json
-{
-  "title": "Office Wi-Fi disconnects after sleep",
-  "description": "Laptop drops wireless connection after waking from sleep.",
-  "category": "Network",
-  "priority": "High"
-}
-```
-
-Successful response (`201 Created`):
-
-```json
-{
-  "success": true,
-  "data": {
-    "ticket": {
-      "_id": "6760...",
-      "ticketNumber": "FT-MXLIE7IW-F328918C",
-      "title": "Office Wi-Fi disconnects after sleep",
-      "category": "Network",
-      "priority": "High",
-      "status": "Open"
-    }
-  }
-}
-```
-
-### Analytics calculations
-
-`GET /api/admin/analytics` computes all metrics and chart series directly from MongoDB using Mongoose `countDocuments` and `aggregate` pipelines (filtered by optional ISO-8601 `createdFrom` and `createdTo` dates):
-- **Status & Priority Counts**: Exact document counts grouped by `status` (`Open`, `In Progress`, `Resolved`, `Closed`) and `priority` (`Critical`), plus `category` breakdown.
-- **Creation & Resolution Trends**: Daily UTC buckets (`$dateToString` `%Y-%m-%d`) over `createdAt` and `resolvedAt` (defaulting to the trailing 30 days when no date range is supplied).
-- **Average Resolution Time (`avgResolutionHours`)**: Mean of `(resolvedAt - createdAt)` in hours rounded to 1 decimal place across tickets with valid `resolvedAt >= createdAt`. Returns `null` (rendered as `Unavailable` in the UI, distinct from `0`) when no valid resolution timestamps exist.
-- **Support Staff Workload**: Active `Open` and `In Progress` tickets grouped by `assignedTo`, plus the count of unassigned active tickets.
-
-## Tests and build
+## 12. Frontend startup
 
 ```powershell
-npm test
+npm run dev:client
+```
+
+Runs Vite on `http://localhost:5173` and proxies `/api` requests to `http://localhost:5000`. To build the production SPA bundle (`client/dist/`):
+
+```powershell
 npm run build
 ```
 
-Verified test and build coverage:
-- **Backend (`npm run test:server`)**: 25 passed across 3 test files (`tests/api.test.js` with 19 tests, `tests/models.test.js` with 4 tests, and `tests/health.test.js` with 2 tests) using `mongodb-memory-server` (MongoDB 7.0.24) and Supertest.
-- **Frontend (`npm run test:client`)**: 20 passed across 3 test files (`src/test/UiAndRouting.test.jsx` with 2 tests, `src/test/AuthPages.test.jsx` with 8 tests, and `src/test/TicketWorkflows.test.jsx` with 10 tests) using Vitest and React Testing Library (with mocked Axios client).
-- **Production build (`npm run build`)**: Vite production bundle builds cleanly (`client/dist/`).
+## 13. Backend startup
 
-## Screenshots and demo
+```powershell
+npm run dev:server       # Development with nodemon
+npm --prefix server start # Production Node server
+```
+
+Listens on `http://localhost:5000` (or `PORT`) and validates required environment variables and MongoDB connectivity before accepting traffic.
+
+## 14. Testing instructions
+See [TESTING.md](TESTING.md) and [SECURITY.md](SECURITY.md) for the full QA and security audit reports.
+
+```powershell
+npm test         # Runs all server (26) and client (21) tests
+npm run build    # Verifies production Vite bundle
+```
+
+- **Backend (`npm run test:server`)**: 26 passed across 3 files (`api.test.js`, `models.test.js`, `health.test.js`) using `mongodb-memory-server` and Supertest.
+- **Frontend (`npm run test:client`)**: 21 passed across 3 files (`UiAndRouting.test.jsx`, `AuthPages.test.jsx`, `TicketWorkflows.test.jsx`) using Vitest and React Testing Library (with mocked Axios client).
+
+## 15. Screenshots
 
 ![FixTrack Landing Desktop](screenshots/landing.png)
 ![FixTrack Landing Mobile](screenshots/landing-mobile.png)
 
-Screenshots are stored under `screenshots/`. Additional authenticated workspace views can be captured once the app is running locally via `npm run dev`.
+Landing page screenshots are included under `screenshots/`. Additional authenticated page screenshots can be captured once running locally or deployed.
 
-## Code0 development experience
+## 16. Live demo links
+- **Frontend (Vercel)**: Pending deployment (configured via [client/vercel.json](client/vercel.json) and `VITE_API_URL`; see [docs/deployment.md](docs/deployment.md)).
+- **Backend API (Render)**: Pending deployment (configured via [render.yaml](render.yaml)).
 
-This workspace does not contain Code0 session exports or usage records. To avoid presenting invented interactions as genuine usage examples, Code0-specific examples are not claimed here. Add verified prompts/output from actual Code0 sessions before publishing this section.
+## 17. Code0 AI development experience
+This repository does not contain exported Code0 session transcripts or usage logs. No fabricated Code0 interaction narrative is claimed here; add verified notes from actual Code0 sessions if applicable before publishing.
 
-## Known limitations
+## 18. Three to five genuine Code0 usage activities
+No Code0 activity records exist in this workspace, so genuine Code0 prompts/outputs are not invented here. Replace this section only with real verified prompts and outcomes from actual Code0 usage.
 
-- Email verification, password reset, and outbound notifications are not implemented.
-- Session authentication is cookie-based and intended to be deployed behind HTTPS in production; CSRF protections beyond SameSite cookie behavior are not included.
-- Ticket/activity writes are separate MongoDB document writes; deployments requiring strict cross-document atomicity should use a replica set and transactions.
-- The administrator workload view counts active assigned/unassigned tickets; it is not an SLA or time-to-resolution report.
+## 19. Known limitations
+- Email verification, password reset, and outbound email/push notifications are not implemented.
+- Cross-origin cookie sessions (`COOKIE_SAME_SITE=none`) rely on HTTPS and do not include separate synchronized CSRF tokens.
+- JWTs remain valid until expiry (`JWT_EXPIRES_IN`) without a server-side token revocation list.
+- Ticket/comment mutations and `Activity` writes execute as separate Mongoose document operations on standalone MongoDB (replica set transactions are not enabled).
+
+## 20. Future enhancements
+- Automated email/webhook notifications for ticket assignment and status updates.
+- File/screenshot attachments on tickets and comments.
+- SLA response/resolution targets and breach alerting.
+- Password reset and email verification flows.
+- Full Playwright browser E2E suite in CI.

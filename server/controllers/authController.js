@@ -12,10 +12,13 @@ function createToken(userId) {
 }
 
 function cookieOptions() {
+  const sameSite = ["lax", "strict", "none"].includes(process.env.COOKIE_SAME_SITE)
+    ? process.env.COOKIE_SAME_SITE
+    : "lax";
   return {
     httpOnly: true,
     secure: process.env.COOKIE_SECURE === "true",
-    sameSite: "lax",
+    sameSite,
     path: "/",
   };
 }
