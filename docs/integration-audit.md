@@ -37,6 +37,7 @@ After the current UI/theme and integration changes:
 - Backend: `npm run test:server` — 14 files, 74 tests passed.
 - Frontend: `npm run test:client` — 14 files, 45 tests passed.
 - Production bundle: `npm run build` — passed.
+- Public landing page visual checks at 1920, 1440, 1024, 768, 390, and 360 px found no horizontal overflow; refreshed desktop/mobile captures are in `screenshots/`.
 
 The full test run is an integration regression check, but client tests mock HTTP and do not replace a production-like browser/API/database end-to-end run.
 
@@ -44,4 +45,5 @@ The full test run is an integration regression check, but client tests mock HTTP
 
 - The SLA cursor bounds retained result memory, but the sweep remains serial and has not been load-tested against production-sized data.
 - Frontend API workflows are tested with a mocked HTTP client; full browser-to-API workflows are not part of the automated suite.
+- Responsive browser checks covered the public landing page, not every authenticated module at every breakpoint.
 - Email and push delivery are not implemented; notification events are persisted for in-app access.
