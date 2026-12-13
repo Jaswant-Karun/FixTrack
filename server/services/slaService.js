@@ -830,7 +830,7 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
             "sla.lastEvaluatedAt": now,
           },
         },
-        { new: true },
+        { returnDocument: "after" },
       );
 
       if (claimed) {
@@ -897,7 +897,7 @@ async function evaluateSingleTicketRules(ticket, policyInput = null, nowInput = 
           [check.breachedFlag]: { $ne: true },
         },
         { $set: { [check.warningField]: now, "sla.lastEvaluatedAt": now } },
-        { new: true },
+        { returnDocument: "after" },
       );
 
       if (claimed) {

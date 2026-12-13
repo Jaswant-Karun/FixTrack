@@ -216,28 +216,6 @@ export function TicketListPage({ admin = false }) {
         </div>
       </div>
       <span className="sr-only" aria-live="polite">{loading ? "Loading" : `${tickets.length} tickets loaded`}</span>
-      {slaPauseOpen && (
-        <Modal title="Pause SLA clock" onClose={() => !saving && setSlaPauseOpen(false)} disableClose={saving}>
-          <form onSubmit={pauseSla} className="space-y-4">
-            <p className="text-sm text-slate-500">
-              Pause the SLA timer while awaiting customer feedback or external vendor action. Remaining budget is preserved until resumed.
-            </p>
-            <Field
-              label="Pause reason"
-              value={slaPauseReason}
-              onChange={(event) => setSlaPauseReason(event.target.value)}
-              minLength={3}
-              maxLength={200}
-              placeholder="e.g. Waiting for requester confirmation"
-              required
-            />
-            <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setSlaPauseOpen(false)} disabled={saving}>Cancel</Button>
-              <Button type="submit" loading={saving} disabled={saving || slaPauseReason.trim().length < 3}>Pause SLA</Button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </>
   );
 }
@@ -265,28 +243,6 @@ export function CreateTicketPage() {
       <Card className="max-w-3xl p-5 sm:p-7">
         <TicketForm allowPriority onSubmit={submit} submitting={submitting} submitLabel="Submit request" />
       </Card>
-      {slaPauseOpen && (
-        <Modal title="Pause SLA clock" onClose={() => !saving && setSlaPauseOpen(false)} disableClose={saving}>
-          <form onSubmit={pauseSla} className="space-y-4">
-            <p className="text-sm text-slate-500">
-              Pause the SLA timer while awaiting customer feedback or external vendor action. Remaining budget is preserved until resumed.
-            </p>
-            <Field
-              label="Pause reason"
-              value={slaPauseReason}
-              onChange={(event) => setSlaPauseReason(event.target.value)}
-              minLength={3}
-              maxLength={200}
-              placeholder="e.g. Waiting for requester confirmation"
-              required
-            />
-            <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setSlaPauseOpen(false)} disabled={saving}>Cancel</Button>
-              <Button type="submit" loading={saving} disabled={saving || slaPauseReason.trim().length < 3}>Pause SLA</Button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </>
   );
 }

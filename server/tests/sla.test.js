@@ -226,7 +226,6 @@ describe("Phase 18 SLA calculations, lifecycle, and reporting", () => {
   });
 
   it("handles manual SLA pause/resume and Resolved -> Closed -> Reopened budget preservation", async () => {
-    const createdAt = new Date("2026-12-13T10:00:00.000Z");
     await request(app)
       .put("/api/sla/policies/Critical")
       .set("Cookie", adminCookie)
@@ -243,10 +242,7 @@ describe("Phase 18 SLA calculations, lifecycle, and reporting", () => {
       });
     const ticketId = created.body.data.ticket._id;
 
-    // Backdate createdAt to 10:00Z cleanly for deterministic checkpoint math
-    await Ticket.findByIdAndUpdate(ticketId, { $set: { createdAt } });
-
-    // Manual pause & resume
+    // Manual pause & resume (admin only)
     const userPause = await request(app)
       .patch(`/api/tickets/${ticketId}/sla/pause`)
       .set("Cookie", memberCookie)
@@ -268,25 +264,45 @@ describe("Phase 18 SLA calculations, lifecycle, and reporting", () => {
     expect(resumed.body.data.ticket.slaSnapshot.isPaused).toBe(false);
     expect(resumed.body.data.ticket.slaSnapshot.resolution.dueAt).toBeTruthy();
 
-    // Resolve ticket => SLA stops & evaluates as Met; Closed keeps stopped; Reopen resumes remaining budget
+    // Resolve ticket => SLA stops & evaluates as Met; Closed preserves state; Reopen resumes remaining budget
     const resolved = await request(app)
       .patch(`/api/tickets/${ticketId}/status`)
       .set("Cookie", adminCookie)
       .send({ status: "Resolved", resolutionDetails: "Restarted ingress pods" });
     expect(resolved.status).toBe(200);
-    expect(["Met", "Breached"]).toContain(resolved.body.data.ticket.slaSnapshot.resolution.status);
+    expect(resolved.body.data.ticket.slaSnapshot.resolution.status).toBe("Met");
 
-    // Force a clean resolvedAt 20 minutes after createdAt with no prior pause so remaining budget = 40 minutes
-    const twentyMinAfterCreate = new Date(createdAt.getTime() + 20 * 60 * 1000);
-    await Ticket.findByIdAndUpdate(ticketId, {
-      $set: {
-        resolvedAt: twentyMinAfterCreate,
-        "sla.resolutionBreached": false,
-        "sla.resolutionBreachedAt": null,
-        "sla.resolutionMet": true,
-        "sla.pauseHistory": [{ pausedAt: twentyMinAfterCreate, resumedAt: null, reason: "Resolved" }],
+    const closed = await request(app)
+      .patch(`/api/tickets/${ticketId}/status`)
+      .set("Cookie", adminCookie)
+      .send({ status: "Closed" });
+    expect(closed.status).toBe(200);
+    expect(closed.body.data.ticket.slaSnapshot.resolution.dueAt).toBeNull();
+    expect(closed.body.data.ticket.slaSnapshot.resolution.status).toBe("Met");
+
+    // Simulate ticket created at T0, responded at T0+5m, resolved at T0+20m (leaving 40m resolution budget), then reopened later
+    const t0 = new Date("2026-12-13T10:00:00.000Z");
+    const tResponded = new Date(t0.getTime() + 5 * 60 * 1000);
+    const tResolved = new Date(t0.getTime() + 20 * 60 * 1000);
+    await Ticket.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(ticketId) },
+      {
+        $set: {
+          createdAt: t0,
+          firstResponseAt: tResponded,
+          status: "Resolved",
+          resolvedAt: tResolved,
+          closedAt: null,
+          "sla.responseBreached": false,
+          "sla.responseBreachedAt": null,
+          "sla.responseMet": true,
+          "sla.resolutionBreached": false,
+          "sla.resolutionBreachedAt": null,
+          "sla.resolutionMet": true,
+          "sla.pauseHistory": [{ pausedAt: tResolved, resumedAt: null, reason: "Resolved" }],
+        },
       },
-    });
+    );
 
     const reopened = await request(app)
       .post(`/api/tickets/${ticketId}/reopen`)
@@ -296,7 +312,6 @@ describe("Phase 18 SLA calculations, lifecycle, and reporting", () => {
     expect(reopened.body.data.ticket.status).toBe("Open");
     expect(reopened.body.data.ticket.slaSnapshot.isPaused).toBe(false);
     expect(reopened.body.data.ticket.slaSnapshot.response.status).toBe("Met");
-    // Remaining budget should stay ~40 minutes (close to 40m even after excluding resolved duration)
     const snapAtReopen = computeTicketSlaSnapshot(
       reopened.body.data.ticket,
       null,

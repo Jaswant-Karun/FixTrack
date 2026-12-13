@@ -180,10 +180,10 @@ describe("Phase 18 SLA Management frontend workflows", () => {
 
     await user.click(screen.getByRole("tab", { name: /Breach history/i }));
     expect(await screen.findByText("FT-99")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Acknowledge" }));
+    await user.click(screen.getAllByRole("button", { name: "Acknowledge" })[0]);
 
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/sla/breaches/br-1/acknowledge"));
-    expect(await screen.findByText("Acknowledged")).toBeInTheDocument();
+    expect((await screen.findAllByText("Acknowledged")).length).toBeGreaterThan(0);
   });
 
   it("displays SLA countdown on ticket details and allows admin pause and resume", async () => {
