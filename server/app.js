@@ -45,6 +45,8 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/tickets", require("./routes/ticketRoutes"));
+app.use("/api/ticket-views", require("./routes/savedTicketViewRoutes"));
+app.use("/api/ticket-fields", require("./routes/ticketFieldRoutes"));
 app.use("/api/incidents", require("./routes/incidentRoutes"));
 app.use("/api/catalog", require("./routes/catalogRoutes"));
 app.use("/api/service-requests", require("./routes/serviceRequestRoutes"));

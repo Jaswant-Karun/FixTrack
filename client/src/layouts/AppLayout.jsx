@@ -129,6 +129,7 @@ export default function AppLayout() {
         { to: "/admin/feedback", label: "Customer feedback", icon: Star },
         { to: "/admin/reports", label: "Advanced reports", icon: BarChart3 },
         { to: "/admin/audit-logs", label: "Audit log", icon: Activity },
+        { to: "/admin/ticket-fields", label: "Ticket fields", icon: ClipboardList },
         { to: "/admin/profile", label: "My profile", icon: Settings },
       ]
     : isAgent

@@ -20,6 +20,7 @@ const {
 } = require("../services/slaService");
 const { getAgentTeamIds } = require("../services/teamService");
 const { recordAudit } = require("../services/auditLogService");
+const { validateTicketCustomFields } = require("../services/ticketFieldService");
 const {
   processTicketCreatedEvent,
   processTicketChangeEvents,
@@ -44,6 +45,9 @@ function ticketAuditSnapshot(ticket) {
     resolutionDetails: ticket.resolutionDetails || "",
     isMajorIncident: Boolean(ticket.isMajorIncident),
     escalationLevel: ticket.escalationLevel || 0,
+    customFields: ticket.customFields instanceof Map
+      ? Object.fromEntries(ticket.customFields)
+      : ticket.customFields || {},
   };
 }
 
@@ -103,6 +107,7 @@ async function createTicket(req, res) {
       ? req.body.severity
       : severityFromPriority(derivedPriority);
   const asset = await resolveTicketAsset(req.body.assetId, req.user);
+  const customFields = await validateTicketCustomFields(req.body.category, req.body.customFields);
 
   const ticket = await Ticket.create({
     type: req.body.type || "Incident",
@@ -114,6 +119,7 @@ async function createTicket(req, res) {
     impact,
     urgency,
     asset: asset?._id || null,
+    customFields,
     createdBy: req.user._id,
   });
   await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: false });
@@ -364,6 +370,15 @@ async function updateTicket(req, res) {
   };
   for (const field of fields) {
     if (req.body[field] !== undefined) ticket[field] = req.body[field];
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(req.body, "customFields") ||
+    ticket.category !== previousCategory
+  ) {
+    ticket.customFields = await validateTicketCustomFields(
+      ticket.category,
+      req.body.customFields === undefined ? {} : req.body.customFields,
+    );
   }
   if (isAdmin) {
     if (req.body.severity !== undefined && req.body.priority === undefined) {

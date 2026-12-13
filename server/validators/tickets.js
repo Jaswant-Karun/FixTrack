@@ -11,6 +11,10 @@ const {
 } = require("../models/Ticket");
 
 const idRule = param("id").isMongoId().withMessage("Ticket ID is invalid");
+const customFieldsRule = body("customFields")
+  .optional({ values: "falsy" })
+  .custom((value) => value && typeof value === "object" && !Array.isArray(value))
+  .withMessage("Custom field values must be an object");
 
 const createTicketRules = [
   body("title").trim().isLength({ min: 4, max: 120 }).withMessage("Title must be 4 to 120 characters"),
@@ -22,6 +26,7 @@ const createTicketRules = [
   body("urgency").optional().isIn(urgencyLevels).withMessage("Choose a valid urgency level"),
   body("severity").optional().isIn(severities).withMessage("Choose a valid severity"),
   body("assetId").optional({ values: "falsy" }).isMongoId().withMessage("Asset ID is invalid"),
+  customFieldsRule,
 ];
 
 const updateTicketRules = [
@@ -35,6 +40,7 @@ const updateTicketRules = [
   body("severity").optional().isIn(severities).withMessage("Choose a valid severity"),
   body("resolutionDetails").optional().trim().isLength({ max: 3000 }).withMessage("Resolution details cannot exceed 3000 characters"),
   body("assetId").optional({ values: "falsy" }).isMongoId().withMessage("Asset ID is invalid"),
+  customFieldsRule,
 ];
 
 const statusRules = [

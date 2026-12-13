@@ -12,6 +12,7 @@ const resourceTypes = [
   ["change_request", "Change request"],
   ["asset", "Asset"],
   ["duplicate_suggestion", "Duplicate suggestion"],
+  ["ticket_field_config", "Ticket field configuration"],
 ];
 const emptyFilters = { action: "", resourceType: "", actor: "", from: "", to: "" };
 

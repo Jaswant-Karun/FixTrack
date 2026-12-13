@@ -34,7 +34,7 @@ const ticketSchema = new mongoose.Schema(
     catalogItem: { type: mongoose.Schema.Types.ObjectId, ref: "CatalogItem", default: null, index: true },
     asset: { type: mongoose.Schema.Types.ObjectId, ref: "Asset", default: null, index: true },
     serviceCategory: { type: String, trim: true, maxlength: 80, default: "" },
-    customFields: { type: Map, of: String, default: {} },
+    customFields: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
     tags: [{ type: String, trim: true, lowercase: true, maxlength: 40 }],
     approvalStatus: { type: String, enum: approvalStatuses, default: "Not Required", index: true },
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

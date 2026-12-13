@@ -21,6 +21,7 @@ const AnalyticsPage = lazy(() => import("./pages/AdminPages").then((module) => (
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
 const ReportingPage = lazy(() => import("./pages/ReportingPage"));
 const AuditLogPage = lazy(() => import("./pages/AuditLogPage"));
+const TicketFieldConfigPage = lazy(() => import("./pages/TicketFieldConfigPage"));
 const IncidentsPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.IncidentsPage })));
 const CreateIncidentPage = lazy(() => import("./pages/IncidentPages").then((module) => ({ default: module.CreateIncidentPage })));
 const CatalogPage = lazy(() => import("./pages/CatalogPages").then((module) => ({ default: module.CatalogPage })));
@@ -132,6 +133,7 @@ function AppRoutes() {
             <Route path="/admin/feedback" element={<FeedbackPage />} />
             <Route path="/admin/reports" element={<ReportingPage />} />
             <Route path="/admin/audit-logs" element={<AuditLogPage />} />
+            <Route path="/admin/ticket-fields" element={<TicketFieldConfigPage />} />
             <Route path="/admin/profile" element={<ProfilePage />} />
           </Route>
         </Route>

@@ -22,6 +22,7 @@ export default function TicketForm({
   allowPriority = false,
   allowAssessment = false,
   enableAssetSelection = false,
+  enableCustomFields = true,
   showDuplicateSuggestions = false,
   onSubmit,
   submitting = false,
@@ -35,6 +36,10 @@ export default function TicketForm({
   const [assets, setAssets] = useState([]);
   const [assetId, setAssetId] = useState(initial.asset?._id || "");
   const [assetLoadError, setAssetLoadError] = useState("");
+  const [customFieldDefinitions, setCustomFieldDefinitions] = useState([]);
+  const [customFieldValues, setCustomFieldValues] = useState({});
+  const [customFieldLoading, setCustomFieldLoading] = useState(false);
+  const [customFieldError, setCustomFieldError] = useState("");
   const [duplicateMatches, setDuplicateMatches] = useState([]);
   const [duplicateLoading, setDuplicateLoading] = useState(false);
   const [duplicateError, setDuplicateError] = useState("");
@@ -50,6 +55,34 @@ export default function TicketForm({
       .catch((error) => { if (active) setAssetLoadError(getErrorMessage(error)); });
     return () => { active = false; };
   }, [enableAssetSelection]);
+
+  useEffect(() => {
+    if (!enableCustomFields) return undefined;
+    let active = true;
+    setCustomFieldLoading(true);
+    setCustomFieldError("");
+    setCustomFieldDefinitions([]);
+    setCustomFieldValues({});
+    api.get("/ticket-fields", { params: { category } })
+      .then(({ data }) => {
+        if (!active) return;
+        const definitions = data.data.fields || [];
+        setCustomFieldDefinitions(definitions);
+        const initialValues = initial.customFields || {};
+        setCustomFieldValues(Object.fromEntries(
+          definitions
+            .filter((field) => Object.prototype.hasOwnProperty.call(initialValues, field.key))
+            .map((field) => [field.key, initialValues[field.key]]),
+        ));
+      })
+      .catch((error) => {
+        if (active) setCustomFieldError(getErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setCustomFieldLoading(false);
+      });
+    return () => { active = false; };
+  }, [enableCustomFields, category, initial.customFields]);
 
   useEffect(() => {
     if (!showDuplicateSuggestions) return undefined;
@@ -99,6 +132,11 @@ export default function TicketForm({
     if (!form.assetId) delete form.assetId;
     if (allowAssessment) {
       form.priority = derivedPriority;
+    }
+    if (customFieldDefinitions.length) {
+      form.customFields = Object.fromEntries(
+        Object.entries(customFieldValues).filter(([, value]) => value !== "" && value !== undefined),
+      );
     }
     onSubmit(form);
   };
@@ -155,6 +193,61 @@ export default function TicketForm({
           ) : null}
         </div>
       )}
+      {enableCustomFields && customFieldLoading && (
+        <p role="status" className="text-sm text-slate-500">Loading fields for {category}…</p>
+      )}
+      {enableCustomFields && customFieldError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{customFieldError}</p>
+      )}
+      {enableCustomFields && customFieldDefinitions.length > 0 && (
+        <fieldset className="rounded-xl border border-slate-200 p-4 sm:p-5">
+          <legend className="px-1 text-sm font-semibold text-navy-950">Additional details</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {customFieldDefinitions.map((field) => {
+              const value = customFieldValues[field.key] ?? "";
+              const onChange = (event) => {
+                const rawValue = event.target.value;
+                const nextValue = field.type === "boolean"
+                  ? rawValue === "" ? "" : rawValue === "true"
+                  : field.type === "number"
+                    ? rawValue === "" ? "" : Number(rawValue)
+                    : rawValue;
+                setCustomFieldValues((current) => ({ ...current, [field.key]: nextValue }));
+              };
+
+              if (field.type === "dropdown" || field.type === "boolean") {
+                return (
+                  <Field
+                    key={field.key}
+                    as="select"
+                    label={field.label}
+                    required={field.required}
+                    value={field.type === "boolean" && typeof value === "boolean" ? String(value) : value}
+                    onChange={onChange}
+                  >
+                    <option value="">Select an option</option>
+                    {field.type === "boolean"
+                      ? <><option value="true">Yes</option><option value="false">No</option></>
+                      : field.options.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </Field>
+                );
+              }
+              return (
+                <Field
+                  key={field.key}
+                  type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                  label={field.label}
+                  required={field.required}
+                  value={value}
+                  onChange={onChange}
+                  maxLength={field.type === "text" ? 2000 : undefined}
+                  step={field.type === "number" ? "any" : undefined}
+                />
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       <KnowledgeSuggestions category={category} search={`${title} ${description}`} />
       {showDuplicateSuggestions && (duplicateChecked || duplicateLoading || duplicateError) && (
         <DuplicateSuggestions
@@ -173,7 +266,13 @@ export default function TicketForm({
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
-        <Button type="submit" loading={submitting} disabled={submitting}>{submitting ? "Saving..." : submitLabel}</Button>
+        <Button
+          type="submit"
+          loading={submitting}
+          disabled={submitting || customFieldLoading || Boolean(customFieldError)}
+        >
+          {submitting ? "Saving..." : submitLabel}
+        </Button>
       </div>
     </form>
   );

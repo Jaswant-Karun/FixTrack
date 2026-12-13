@@ -9,6 +9,7 @@ const resourceTypes = [
   "change_request",
   "asset",
   "duplicate_suggestion",
+  "ticket_field_config",
 ];
 
 const auditLogSchema = new mongoose.Schema(

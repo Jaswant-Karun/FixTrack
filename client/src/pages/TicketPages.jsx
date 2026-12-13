@@ -71,8 +71,37 @@ export function TicketListPage({ admin = false }) {
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
   const [filters, setFilters] = useState(defaultFilters);
   const [searchValue, setSearchValue] = useState("");
+  const [savedViews, setSavedViews] = useState([]);
+  const [selectedSavedView, setSelectedSavedView] = useState("");
+  const [savedViewName, setSavedViewName] = useState("");
+  const [savedViewDefault, setSavedViewDefault] = useState(false);
+  const [savedViewBusy, setSavedViewBusy] = useState(false);
+  const [savedViewError, setSavedViewError] = useState("");
+  const [deleteView, setDeleteView] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.get("/ticket-views")
+      .then(({ data }) => {
+        if (!active) return;
+        const views = data.data.views || [];
+        setSavedViews(views);
+        const defaultView = views.find((view) => view.isDefault);
+        if (defaultView) {
+          setFilters({ ...defaultFilters, ...defaultView.filters });
+          setSearchValue(defaultView.filters.search || "");
+          setSelectedSavedView(defaultView._id);
+          setSavedViewName(defaultView.name);
+          setSavedViewDefault(true);
+        }
+      })
+      .catch((requestError) => {
+        if (active) setSavedViewError(getErrorMessage(requestError));
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!admin) return;
@@ -115,6 +144,78 @@ export function TicketListPage({ admin = false }) {
   const clearFilters = () => {
     setSearchValue("");
     setFilters(defaultFilters);
+    setSelectedSavedView("");
+    setSavedViewName("");
+    setSavedViewDefault(false);
+  };
+
+  const applySavedView = (viewId) => {
+    setSelectedSavedView(viewId);
+    setSavedViewError("");
+    const view = savedViews.find((item) => item._id === viewId);
+    if (!view) {
+      setFilters(defaultFilters);
+      setSearchValue("");
+      setSavedViewName("");
+      setSavedViewDefault(false);
+      return;
+    }
+    setFilters({ ...defaultFilters, ...view.filters });
+    setSearchValue(view.filters.search || "");
+    setSavedViewName(view.name);
+    setSavedViewDefault(view.isDefault);
+  };
+
+  const storeSavedView = async (update = false) => {
+    if (update && !selectedSavedView) return;
+    setSavedViewBusy(true);
+    setSavedViewError("");
+    try {
+      const payload = {
+        name: savedViewName,
+        filters: { ...filters, search: searchValue.trim() },
+        isDefault: savedViewDefault,
+      };
+      const { data } = update
+        ? await api.put(`/ticket-views/${selectedSavedView}`, payload)
+        : await api.post("/ticket-views", payload);
+      const view = data.data.view;
+      setSavedViews((current) => [
+        ...current
+          .filter((item) => item._id !== view._id)
+          .map((item) => ({ ...item, isDefault: view.isDefault ? false : item.isDefault })),
+        view,
+      ].sort((left, right) => Number(right.isDefault) - Number(left.isDefault) || right.updatedAt.localeCompare(left.updatedAt)));
+      setSelectedSavedView(view._id);
+      setSavedViewName(view.name);
+      setSavedViewDefault(view.isDefault);
+    } catch (requestError) {
+      setSavedViewError(getErrorMessage(requestError));
+    } finally {
+      setSavedViewBusy(false);
+    }
+  };
+
+  const removeSavedView = async () => {
+    if (!deleteView) return;
+    setSavedViewBusy(true);
+    setSavedViewError("");
+    try {
+      await api.delete(`/ticket-views/${deleteView._id}`);
+      setSavedViews((current) => current.filter((view) => view._id !== deleteView._id));
+      if (selectedSavedView === deleteView._id) {
+        setSelectedSavedView("");
+        setSavedViewName("");
+        setSavedViewDefault(false);
+        setFilters(defaultFilters);
+        setSearchValue("");
+      }
+      setDeleteView(null);
+    } catch (requestError) {
+      setSavedViewError(getErrorMessage(requestError));
+    } finally {
+      setSavedViewBusy(false);
+    }
   };
 
   const search = (event) => {
@@ -126,10 +227,15 @@ export function TicketListPage({ admin = false }) {
     filters.status ||
       filters.category ||
       filters.priority ||
+      filters.severity ||
+      filters.type ||
       filters.assignedTo ||
+      filters.team ||
       filters.createdFrom ||
       filters.createdTo ||
-      filters.search,
+      filters.search ||
+      filters.isMajorIncident !== undefined && filters.isMajorIncident !== "" ||
+      filters.escalationLevel !== undefined && filters.escalationLevel !== "",
   );
 
   return (
@@ -142,6 +248,57 @@ export function TicketListPage({ admin = false }) {
       />
       <Card className="mb-4 p-4">
         <div className="space-y-3">
+          <div className="grid gap-3 border-b border-slate-100 pb-4 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto] md:items-end">
+            <Field
+              as="select"
+              label="Saved views"
+              value={selectedSavedView}
+              onChange={(event) => applySavedView(event.target.value)}
+            >
+              <option value="">Choose a saved view</option>
+              {savedViews.map((view) => (
+                <option key={view._id} value={view._id}>
+                  {view.name}{view.isDefault ? " · Default" : ""}
+                </option>
+              ))}
+            </Field>
+            <Field
+              label="View name"
+              value={savedViewName}
+              onChange={(event) => setSavedViewName(event.target.value)}
+              maxLength={60}
+              placeholder="e.g. Open hardware incidents"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" disabled={savedViewBusy} onClick={() => storeSavedView(false)}>
+                Save new
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={savedViewBusy || !selectedSavedView}
+                onClick={() => storeSavedView(true)}
+              >
+                Update view
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={savedViewBusy || !selectedSavedView}
+                onClick={() => setDeleteView(savedViews.find((view) => view._id === selectedSavedView) || null)}
+              >
+                Delete
+              </Button>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-600 md:col-span-3">
+              <input
+                type="checkbox"
+                checked={savedViewDefault}
+                onChange={(event) => setSavedViewDefault(event.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              Use this view by default when I open tickets
+            </label>
+          </div>
+          {savedViewError && <p role="alert" className="text-sm text-red-700">{savedViewError}</p>}
           <div className="flex flex-col gap-3 lg:flex-row">
             <form onSubmit={search} className="flex flex-1 flex-col gap-2 sm:flex-row">
               <Field label="Search tickets" name="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Ticket number, title, or description" className="flex-1" />
@@ -222,6 +379,16 @@ export function TicketListPage({ admin = false }) {
         </div>
       </div>
       <span className="sr-only" aria-live="polite">{loading ? "Loading" : `${tickets.length} tickets loaded`}</span>
+      {deleteView && (
+        <ConfirmDialog
+          title={`Delete "${deleteView.name}"?`}
+          description="This saved view will be removed from your account. Your tickets and filters are not affected."
+          confirmLabel="Delete saved view"
+          loading={savedViewBusy}
+          onCancel={() => !savedViewBusy && setDeleteView(null)}
+          onConfirm={removeSavedView}
+        />
+      )}
     </>
   );
 }
@@ -736,7 +903,13 @@ export function TicketDetailPage({ admin = false, agent = false }) {
             {editing ? (
               <>
                 <div className="mb-5"><h2 className="font-semibold text-navy-950">Edit ticket details</h2><p className="mt-1 text-sm text-slate-500">Keep the request concise and helpful.</p></div>
-                <TicketForm initial={ticket} admin={admin} onSubmit={saveTicket} submitting={saving} />
+                <TicketForm
+                  initial={ticket}
+                  admin={admin}
+                  enableCustomFields={ticket.type !== "Service Request"}
+                  onSubmit={saveTicket}
+                  submitting={saving}
+                />
                 <Button variant="ghost" className="mt-2" onClick={() => setEditing(false)}>Cancel editing</Button>
               </>
             ) : (

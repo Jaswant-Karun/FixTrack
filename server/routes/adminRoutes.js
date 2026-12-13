@@ -28,6 +28,7 @@ router.get(
     "change_request",
     "asset",
     "duplicate_suggestion",
+    "ticket_field_config",
   ]).withMessage("Resource type is invalid"),
   query("actor").optional({ values: "falsy" }).isMongoId().withMessage("Actor ID is invalid"),
   query("from").optional({ values: "falsy" }).isISO8601().withMessage("Start date must be a valid ISO date"),
