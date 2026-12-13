@@ -6,6 +6,7 @@ function notFound(req, res, next) {
 function duplicateKeyMessage(error) {
   if (error.keyPattern?.email) return "An account with this email already exists";
   if (error.keyPattern?.ticketNumber) return "A ticket with this number already exists";
+  if (error.keyPattern?.ticket) return "Feedback has already been submitted for this ticket";
   return "A record with that value already exists";
 }
 

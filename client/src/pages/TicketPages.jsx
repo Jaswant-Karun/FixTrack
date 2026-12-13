@@ -3,6 +3,7 @@ import { AlertOctagon, ArrowLeft, ArrowRight, ArrowUpCircle, CheckCircle2, Clock
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApprovalBadge, Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, MajorIncidentBadge, Modal, PageHeader, PriorityBadge, SeverityBadge, SlaBadge, SlaCountdown, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
+import TicketFeedback from "../components/TicketFeedback";
 import KnowledgeSuggestions from "../components/KnowledgeSuggestions";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
@@ -257,6 +258,7 @@ export function TicketDetailPage({ admin = false, agent = false }) {
   const notify = useToast();
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const [comments, setComments] = useState([]);
   const [activity, setActivity] = useState([]);
   const [supportUsers, setSupportUsers] = useState([]);
@@ -306,6 +308,13 @@ export function TicketDetailPage({ admin = false, agent = false }) {
       ]);
       const loadedTicket = ticketResponse.data.data.ticket;
       setTicket(loadedTicket);
+      const canViewFeedback =
+        ["Resolved", "Closed"].includes(loadedTicket.status) &&
+        (admin || loadedTicket.createdBy?._id === user?._id);
+      const feedbackResponse = canViewFeedback
+        ? await api.get(`/tickets/${id}/feedback`)
+        : null;
+      setFeedback(feedbackResponse?.data.data.feedback || null);
       setSelectedAssignee(loadedTicket.assignedTo?._id || "");
       setSuggestion(null);
       setResolutionDetails(loadedTicket.resolutionDetails || "");
@@ -326,7 +335,7 @@ export function TicketDetailPage({ admin = false, agent = false }) {
     } finally {
       setLoading(false);
     }
-  }, [id, admin]);
+  }, [id, admin, user?._id]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -740,6 +749,12 @@ export function TicketDetailPage({ admin = false, agent = false }) {
               </>
             )}
           </Card>
+          <TicketFeedback
+            ticket={ticket}
+            feedback={feedback}
+            canSubmit={ticket.createdBy?._id === user?._id}
+            onFeedbackChange={setFeedback}
+          />
           <KnowledgeSuggestions category={ticket.category} search={`${ticket.title} ${ticket.description}`} />
           {admin && ticket.type === "Service Request" && ticket.approvalStatus === "Pending Approval" && (
             <Card className="border-amber-200 bg-amber-50/50 p-5">

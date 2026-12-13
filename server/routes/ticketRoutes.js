@@ -2,6 +2,7 @@ const express = require("express");
 const { body } = require("express-validator");
 const ticketController = require("../controllers/ticketController");
 const catalogController = require("../controllers/catalogController");
+const feedbackController = require("../controllers/feedbackController");
 const { authenticate, requireRole } = require("../middleware/auth");
 const validate = require("../middleware/validate");
 const asyncHandler = require("../utils/asyncHandler");
@@ -34,6 +35,15 @@ router.get("/summary", asyncHandler(ticketController.ticketSummary));
 router.get("/:id/comments", idRule, validate, asyncHandler(ticketController.listComments));
 router.post("/:id/comments", commentRules, validate, asyncHandler(ticketController.addComment));
 router.get("/:id/activity", idRule, validate, asyncHandler(ticketController.listActivity));
+router.get("/:id/feedback", idRule, validate, asyncHandler(feedbackController.getTicketFeedback));
+router.post(
+  "/:id/feedback",
+  idRule,
+  body("rating").isInt({ min: 1, max: 5 }).withMessage("Rating must be an integer from 1 to 5"),
+  body("comment").optional().trim().isLength({ max: 2000 }).withMessage("Feedback cannot exceed 2000 characters"),
+  validate,
+  asyncHandler(feedbackController.submitTicketFeedback),
+);
 router.get("/:id/follow", idRule, validate, asyncHandler(ticketController.getFollowState));
 router.post("/:id/follow", idRule, validate, asyncHandler(ticketController.followTicket));
 router.delete("/:id/follow", idRule, validate, asyncHandler(ticketController.unfollowTicket));

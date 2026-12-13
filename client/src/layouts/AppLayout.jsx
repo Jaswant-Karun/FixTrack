@@ -19,6 +19,7 @@ import {
   Menu,
   Plus,
   Settings,
+  Star,
   UserCheck,
   Users,
   Workflow,
@@ -125,6 +126,7 @@ export default function AppLayout() {
         { to: "/admin/sla", label: "SLA & Policies", icon: Gauge },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+        { to: "/admin/feedback", label: "Customer feedback", icon: Star },
         { to: "/admin/profile", label: "My profile", icon: Settings },
       ]
     : isAgent

@@ -1,6 +1,6 @@
 # FixTrack Database Design
 
-FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, `activities`, `assets`, `assethistories`, `problems`, `problemactivities`, `changerequests`, and `changeactivities` collections.
+FixTrack uses MongoDB with Mongoose ODM. Core support workflows use the `users`, `teams`, `tickets`, `comments`, `activities`, `feedback`, `assets`, `assethistories`, `problems`, `problemactivities`, `changerequests`, and `changeactivities` collections.
 
 ## Entity Relationships
 
@@ -20,6 +20,9 @@ Ticket (1) ──< triggers (ticket) ────── (N) AutomationExecution
 User (1) ────< authors (author) ─────── (N) KnowledgeArticle
 KnowledgeArticle (1) ──< receives ───── (N) ArticleFeedback
 User (1) ────< submits ───────────────── (N) ArticleFeedback
+Ticket (1) ──< receives one ──────────── (0..1) Feedback
+User (1) ────< submits ───────────────── (N) Feedback
+User (1) ────< receives agent rating ─── (N) Feedback
 User (1) ────< is assigned (assignedUser) (N) Asset
 Asset (1) ────< records events ───────── (N) AssetHistory
 Asset (1) ────< is linked to ─────────── (N) Ticket
@@ -44,6 +47,7 @@ User (1) ────< performs (actor) ──────── (N) ChangeActiv
 - An **Asset** may be assigned to one account and linked to many support **Tickets**. Each creation, edit, assignment, unassignment, or maintenance entry is recorded as an **AssetHistory** event.
 - A **Problem** is owned by a support user and can link multiple incident **Tickets**. Investigation notes and every recorded state change are append-only **ProblemActivity** events. Similarity suggestions are never treated as confirmed links or root-cause findings.
 - A **ChangeRequest** is submitted by a support user, may be assigned to an agent or administrator, and may reference multiple incident **Tickets** and **Problem** records. Every review, approval decision, schedule, implementation result, and related-record change is appended to **ChangeActivity**.
+- A **Feedback** record belongs to one ticket and its requester, optionally captures the ticket's assigned agent at submission time, and stores one immutable 1–5 resolution rating with an optional comment and timestamp. The unique ticket index prevents duplicate submissions; admin analytics aggregate only saved feedback records.
 - Every change type requires administrator review and approval before scheduling. Requesters cannot approve their own changes. Emergency changes additionally require an administrator other than the requester and implementation actor to record a post-implementation review before the result becomes final.
 
 ## Schemas & Constraints
@@ -264,6 +268,20 @@ User (1) ────< performs (actor) ──────── (N) ChangeActiv
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Chronological audit ordering |
 
 - **Index**: `{ change: 1, createdAt: -1 }` supports the change history timeline.
+
+### 17. `Feedback` (`server/models/Feedback.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `ticket` | ObjectId | `ref: "Ticket"`, required, unique | Enforces one feedback response per ticket |
+| `submittedBy` | ObjectId | `ref: "User"`, required, indexed | Ticket creator who submitted the response |
+| `agent` | ObjectId | `ref: "User"`, nullable, indexed | Assigned support user captured at submission time |
+| `rating` | Number | Required integer, minimum 1, maximum 5 | Resolution satisfaction rating |
+| `comment` | String | Optional, trimmed, maximum 2000 characters | Customer's written feedback |
+| `submittedAt` | Date | Required, indexed | Submission timestamp used for trends and date filters |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Record timestamps; no update endpoint is exposed |
+
+- **Index**: unique `ticket` prevents a second submission; `{ submittedAt: -1 }` and `{ agent: 1, submittedAt: -1 }` support admin filtering and reports.
+- **Access**: only the ticket creator may submit or read their response; administrators may read responses and aggregate actual records. Agent reports omit agents with no associated feedback.
 
 ## Duplicate Key & Validation Error Handling
 
