@@ -668,7 +668,7 @@ async function addComment(req, res) {
     visibility,
     mentions: mentionedIds,
   });
-  if (["ADMIN", "AGENT"].includes(req.user.role) && !ticket.firstResponseAt) {
+  if (!isInternal && ["ADMIN", "AGENT"].includes(req.user.role) && !ticket.firstResponseAt) {
     const rawTicket = await Ticket.findById(ticket._id);
     if (rawTicket) {
       await applyTicketSlaSync(rawTicket, { actor: req.user, recordFirstResponse: true });

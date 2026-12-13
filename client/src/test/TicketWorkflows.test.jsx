@@ -542,6 +542,55 @@ describe("ticket and admin frontend workflows", () => {
     expect(screen.getByText("Ticket created")).toBeInTheDocument();
   });
 
+  it("shows staff-only internal notes distinctly and submits the selected visibility", async () => {
+    const user = userEvent.setup();
+    const privateNote = {
+      _id: "c-private",
+      content: "Investigating the private diagnostic log.",
+      visibility: "internal",
+      author: agentUser,
+      createdAt: "2026-12-10T10:05:00.000Z",
+    };
+    const ticket = {
+      _id: "t-private",
+      ticketNumber: "FT-PRIVATE",
+      title: "Agent diagnostics",
+      description: "Support needs to inspect this issue.",
+      category: "Software",
+      priority: "High",
+      status: "Open",
+      createdBy: memberUser,
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: adminUser } } });
+      if (url === "/tickets/t-private") return Promise.resolve({ data: { data: { ticket } } });
+      if (url === "/tickets/t-private/comments") return Promise.resolve({ data: { data: { comments: [privateNote] } } });
+      if (url === "/tickets/t-private/activity") return Promise.resolve({ data: { data: { activity: [] } } });
+      if (url === "/teams/workload") return Promise.resolve({ data: { data: { agents: [agentUser], teams: [] } } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    post.mockResolvedValue({ data: { data: { comment: privateNote } } });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
+      </Routes>,
+      { initialEntries: ["/admin/tickets/t-private"] },
+    );
+
+    expect(await screen.findByText("Investigating the private diagnostic log.")).toBeInTheDocument();
+    expect(screen.getByText("Internal note")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Reply visibility"), "internal");
+    await user.type(screen.getByLabelText("Add a comment"), "Internal handoff details");
+    await user.click(screen.getByRole("button", { name: /Add internal note/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tickets/t-private/comments", {
+      content: "Internal handoff details",
+      visibility: "internal",
+    }));
+  });
+
   it("debounces search, preserves filters during pagination, shows empty search state, and clears filters", async () => {
     const user = userEvent.setup();
     get.mockImplementation((url, config) => {
