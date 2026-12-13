@@ -66,6 +66,11 @@ const reopenRules = [
   body("reason").trim().isLength({ min: 4, max: 500 }).withMessage("Reopen reason must be 4 to 500 characters"),
 ];
 
+const slaPauseRules = [
+  idRule,
+  body("reason").trim().isLength({ min: 3, max: 200 }).withMessage("Pause reason must be 3 to 200 characters"),
+];
+
 const relatedIncidentRules = [
   idRule,
   body("relatedTicketId").isMongoId().withMessage("Related incident ID is invalid"),
@@ -116,6 +121,7 @@ module.exports = {
   majorIncidentRules,
   escalateRules,
   reopenRules,
+  slaPauseRules,
   relatedIncidentRules,
   unlinkRelatedRules,
   assignRules,

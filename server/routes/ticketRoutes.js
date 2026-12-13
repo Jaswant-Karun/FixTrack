@@ -14,6 +14,7 @@ const {
   majorIncidentRules,
   escalateRules,
   reopenRules,
+  slaPauseRules,
   relatedIncidentRules,
   unlinkRelatedRules,
   assignRules,
@@ -77,6 +78,20 @@ router.patch(
   escalateRules,
   validate,
   asyncHandler(ticketController.escalateIncident),
+);
+router.patch(
+  "/:id/sla/pause",
+  requireRole("ADMIN"),
+  slaPauseRules,
+  validate,
+  asyncHandler(ticketController.pauseTicketSla),
+);
+router.patch(
+  "/:id/sla/resume",
+  requireRole("ADMIN"),
+  idRule,
+  validate,
+  asyncHandler(ticketController.resumeTicketSla),
 );
 router.post(
   "/:id/related",

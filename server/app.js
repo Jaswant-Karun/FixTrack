@@ -49,6 +49,7 @@ app.use("/api/incidents", require("./routes/incidentRoutes"));
 app.use("/api/catalog", require("./routes/catalogRoutes"));
 app.use("/api/service-requests", require("./routes/serviceRequestRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
+app.use("/api/sla", require("./routes/slaRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));
 app.use(notFound);
 app.use(errorHandler);

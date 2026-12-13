@@ -1,6 +1,7 @@
 require("dotenv").config();
 const app = require("./app");
 const connectDatabase = require("./config/db");
+const { ensureDefaultPolicies, startSlaScheduler, stopSlaScheduler } = require("./services/slaService");
 
 const port = Number(process.env.PORT) || 5000;
 
@@ -27,6 +28,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`${signal} received; shutting down FixTrack API...`);
   try {
+    stopSlaScheduler();
     if (httpServer) {
       await new Promise((resolve, reject) => {
         httpServer.close((error) => (error ? reject(error) : resolve()));
@@ -43,6 +45,8 @@ async function shutdown(signal) {
 async function start() {
   validateEnvironment();
   await connectDatabase();
+  await ensureDefaultPolicies();
+  startSlaScheduler();
   httpServer = app.listen(port, () => {
     console.log(`FixTrack API listening on port ${port}`);
   });
