@@ -39,15 +39,15 @@ const commentRules = [
 ];
 
 const listRules = [
-  query("page").optional().isInt({ min: 1 }).withMessage("Page must be a positive integer"),
-  query("limit").optional().isInt({ min: 1, max: 100 }).withMessage("Limit must be between 1 and 100"),
-  query("status").optional().isIn(statuses).withMessage("Status filter is invalid"),
-  query("category").optional().isIn(categories).withMessage("Category filter is invalid"),
-  query("priority").optional().isIn(priorities).withMessage("Priority filter is invalid"),
-  query("search").optional().isLength({ max: 120 }).withMessage("Search cannot exceed 120 characters"),
-  query("sortBy").optional().isIn(["createdAt", "updatedAt", "ticketNumber", "title", "priority", "status"]).withMessage("Sort field is invalid"),
-  query("order").optional().isIn(["asc", "desc"]).withMessage("Sort order must be asc or desc"),
-  query("assignedTo").optional().custom((value) => value === "unassigned" || mongoose.isValidObjectId(value))
+  query("page").optional({ values: "falsy" }).isInt({ min: 1 }).withMessage("Page must be a positive integer"),
+  query("limit").optional({ values: "falsy" }).isInt({ min: 1, max: 100 }).withMessage("Limit must be between 1 and 100"),
+  query("status").optional({ values: "falsy" }).isIn(statuses).withMessage("Status filter is invalid"),
+  query("category").optional({ values: "falsy" }).isIn(categories).withMessage("Category filter is invalid"),
+  query("priority").optional({ values: "falsy" }).isIn(priorities).withMessage("Priority filter is invalid"),
+  query("search").optional({ values: "falsy" }).isLength({ max: 120 }).withMessage("Search cannot exceed 120 characters"),
+  query("sortBy").optional({ values: "falsy" }).isIn(["createdAt", "updatedAt", "ticketNumber", "title", "priority", "status"]).withMessage("Sort field is invalid"),
+  query("order").optional({ values: "falsy" }).isIn(["asc", "desc"]).withMessage("Sort order must be asc or desc"),
+  query("assignedTo").optional({ values: "falsy" }).custom((value) => value === "unassigned" || mongoose.isValidObjectId(value))
     .withMessage("Assignee filter is invalid"),
 ];
 

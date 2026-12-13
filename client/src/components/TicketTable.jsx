@@ -8,7 +8,33 @@ export default function TicketTable({ tickets, admin = false, emptyTitle = "No r
   }
   return (
     <Card className="overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="divide-y divide-slate-100 md:hidden">
+        {tickets.map((ticket) => {
+          const detailsPath = admin ? `/admin/tickets/${ticket._id}` : `/app/tickets/${ticket._id}`;
+          return (
+            <Link key={ticket._id} to={detailsPath} className="block p-4 transition hover:bg-slate-50/80">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-navy-950">{ticket.title}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {ticket.ticketNumber} · {ticket.category}
+                    {admin && ticket.createdBy?.name ? ` · ${ticket.createdBy.name}` : ""}
+                  </p>
+                </div>
+                <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={ticket.status} />
+                  <PriorityBadge priority={ticket.priority} />
+                </div>
+                <span className="text-xs text-slate-500">{formatDate(ticket.updatedAt)}</span>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[700px] text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>

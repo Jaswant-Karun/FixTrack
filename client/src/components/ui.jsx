@@ -78,6 +78,100 @@ export function LoadingState({ label = "Loading..." }) {
   );
 }
 
+export function Skeleton({ className = "" }) {
+  return <div className={`animate-pulse rounded-lg bg-slate-200/70 ${className}`} aria-hidden="true" />;
+}
+
+export function DashboardSkeleton({ cards = 4 }) {
+  return (
+    <div className="space-y-6" role="status" aria-label="Loading dashboard">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-72" />
+        </div>
+        <Skeleton className="h-10 w-36" />
+      </div>
+      <div className={`grid gap-4 sm:grid-cols-2 ${cards === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
+        {Array.from({ length: cards }).map((_, index) => (
+          <Card key={index} className="p-5">
+            <div className="flex items-start justify-between">
+              <div className="space-y-3">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-8 w-14" />
+              </div>
+              <Skeleton className="h-10 w-10 rounded-xl" />
+            </div>
+          </Card>
+        ))}
+      </div>
+      <Card className="p-5">
+        <Skeleton className="h-5 w-40" />
+        <div className="mt-4 space-y-3">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-12 w-full" />
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+export function TableSkeleton({ rows = 5 }) {
+  return (
+    <Card className="p-5" role="status" aria-label="Loading list">
+      <div className="space-y-4">
+        {Array.from({ length: rows }).map((_, index) => (
+          <div key={index} className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4 last:border-b-0 last:pb-0">
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-32" />
+            </div>
+            <Skeleton className="h-6 w-20 rounded-full" />
+            <Skeleton className="hidden h-6 w-20 rounded-full sm:block" />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+export function DetailSkeleton() {
+  return (
+    <div className="space-y-6" role="status" aria-label="Loading ticket details">
+      <Skeleton className="h-4 w-28" />
+      <div className="space-y-2">
+        <Skeleton className="h-3 w-32" />
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-4 w-48" />
+      </div>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+        <div className="space-y-5">
+          <Card className="space-y-4 p-6">
+            <div className="flex gap-2">
+              <Skeleton className="h-6 w-20 rounded-full" />
+              <Skeleton className="h-6 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+            <Skeleton className="h-4 w-3/4" />
+          </Card>
+          <Card className="space-y-4 p-6">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-16 w-full" />
+          </Card>
+        </div>
+        <Card className="space-y-4 p-5">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 export function EmptyState({ title, description, action }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">

@@ -46,6 +46,7 @@ function AppRoutes() {
             <Route path="/admin/tickets/:id" element={<TicketDetailPage admin />} />
             <Route path="/admin/users" element={<UserManagementPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />
+            <Route path="/admin/profile" element={<ProfilePage />} />
           </Route>
         </Route>
       </Route>

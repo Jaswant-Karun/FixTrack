@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Card, ConfirmDialog, EmptyState, ErrorState, Field, LoadingState, PageHeader } from "../components/ui";
-import { Button } from "../components/ui";
-import api, { getErrorMessage } from "../services/api";
+import { Button, Card, ConfirmDialog, DashboardSkeleton, EmptyState, ErrorState, Field, PageHeader, TableSkeleton, formatDate } from "../components/ui";
+import api, { cleanParams, getErrorMessage } from "../services/api";
 import { useToast } from "../context/ToastContext";
 import {
   CartesianGrid,
@@ -16,7 +15,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatDate } from "../components/ui";
 
 const colors = ["#3978e8", "#f59e0b", "#10b981", "#94a3b8", "#ef4444"];
 
@@ -35,7 +33,7 @@ export function UserManagementPage() {
     setLoading(true);
     setError("");
     try {
-      const { data } = await api.get("/admin/users", { params: { page, limit: 15, ...query } });
+      const { data } = await api.get("/admin/users", { params: cleanParams({ page, limit: 15, ...query }) });
       setUsers(data.data.users);
       setMeta(data.meta);
     } catch (requestError) {
@@ -78,9 +76,30 @@ export function UserManagementPage() {
         <p className="mt-3 text-xs text-slate-500">{meta.total} accounts</p>
       </Card>
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load(meta.page)} /></div>}
-      {loading ? <Card><LoadingState label="Loading people..." /></Card> : users.length ? (
+      {loading ? <TableSkeleton rows={6} /> : users.length ? (
         <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-slate-100 md:hidden">
+            {users.map((person) => (
+              <div key={person._id} className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-navy-950">{person.name}</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">{person.email}</p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${person.role === "ADMIN" ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>
+                    {person.role === "ADMIN" ? "Administrator" : "Member"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-slate-500">Joined {formatDate(person.createdAt)}</span>
+                  <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => setPending({ user: person, role: person.role === "ADMIN" ? "USER" : "ADMIN" })}>
+                    {person.role === "ADMIN" ? "Remove admin" : "Make administrator"}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[600px] text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr><th className="px-5 py-3.5">Person</th><th className="px-5 py-3.5">Role</th><th className="px-5 py-3.5">Joined</th><th className="px-5 py-3.5">Manage access</th></tr>
@@ -142,7 +161,7 @@ export function AnalyticsPage() {
 
   useEffect(() => { load(); }, [load]);
   if (error && !data) return <ErrorState message={error} onRetry={load} />;
-  if (!data) return <LoadingState label="Loading analytics..." />;
+  if (!data) return <DashboardSkeleton cards={3} />;
 
   return (
     <>

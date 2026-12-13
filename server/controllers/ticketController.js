@@ -69,15 +69,55 @@ async function listTickets(req, res) {
   const sortableFields = ["createdAt", "updatedAt", "ticketNumber", "title", "priority", "status"];
   const sortBy = sortableFields.includes(req.query.sortBy) ? req.query.sortBy : "createdAt";
   const sortDirection = req.query.order === "asc" ? 1 : -1;
-  const [tickets, total] = await Promise.all([
-    Ticket.find(filter)
-      .sort({ [sortBy]: sortDirection })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name email"),
-    Ticket.countDocuments(filter),
-  ]);
+  const skip = (page - 1) * limit;
+
+  const ticketsPromise = sortBy === "priority"
+    ? Ticket.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            priorityRank: {
+              $switch: {
+                branches: [
+                  { case: { $eq: ["$priority", "Critical"] }, then: 4 },
+                  { case: { $eq: ["$priority", "High"] }, then: 3 },
+                  { case: { $eq: ["$priority", "Medium"] }, then: 2 },
+                  { case: { $eq: ["$priority", "Low"] }, then: 1 },
+                ],
+                default: 0,
+              },
+            },
+          },
+        },
+        { $sort: { priorityRank: sortDirection, createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limit },
+        { $lookup: { from: "users", localField: "createdBy", foreignField: "_id", as: "createdBy" } },
+        { $unwind: { path: "$createdBy", preserveNullAndEmptyArrays: true } },
+        { $lookup: { from: "users", localField: "assignedTo", foreignField: "_id", as: "assignedTo" } },
+        { $unwind: { path: "$assignedTo", preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            priorityRank: 0,
+            "createdBy.password": 0,
+            "createdBy.__v": 0,
+            "createdBy.role": 0,
+            "createdBy.createdAt": 0,
+            "assignedTo.password": 0,
+            "assignedTo.__v": 0,
+            "assignedTo.role": 0,
+            "assignedTo.createdAt": 0,
+          },
+        },
+      ])
+    : Ticket.find(filter)
+        .sort({ [sortBy]: sortDirection })
+        .skip(skip)
+        .limit(limit)
+        .populate("createdBy", "name email")
+        .populate("assignedTo", "name email");
+
+  const [tickets, total] = await Promise.all([ticketsPromise, Ticket.countDocuments(filter)]);
   return sendSuccess(res, { tickets }, 200, { page, limit, total, pages: Math.ceil(total / limit) });
 }
 
@@ -168,11 +208,8 @@ async function updateTicket(req, res) {
 async function cancelTicket(req, res) {
   const ticket = await Ticket.findById(req.params.id);
   if (!ticket) throw httpError("Ticket not found", 404);
-  if (
-    req.user.role !== "ADMIN" &&
-    (ticket.createdBy.toString() !== userId(req.user) || ticket.status !== "Open")
-  ) {
-    throw httpError("Only your open tickets can be cancelled", 409);
+  if (req.user.role !== "ADMIN" && ticket.createdBy.toString() !== userId(req.user)) {
+    throw httpError("Ticket not found", 404);
   }
   if (ticket.status !== "Open") throw httpError("Only open tickets can be cancelled", 409);
   ticket.status = "Cancelled";

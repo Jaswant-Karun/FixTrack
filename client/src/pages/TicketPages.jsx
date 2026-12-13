@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Clock3, MessageSquare, Pencil, Send, UserRound, X } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, LoadingState, PageHeader, PriorityBadge, StatusBadge, formatDate } from "../components/ui";
+import { Button, Card, ConfirmDialog, DetailSkeleton, EmptyState, ErrorState, Field, PageHeader, PriorityBadge, StatusBadge, TableSkeleton, formatDate } from "../components/ui";
 import TicketForm from "../components/TicketForm";
 import TicketTable from "../components/TicketTable";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import api, { getErrorMessage } from "../services/api";
+import api, { cleanParams, getErrorMessage } from "../services/api";
 
 const categories = ["Hardware", "Software", "Network", "Account Access", "Other"];
 const priorities = ["Low", "Medium", "High", "Critical"];
@@ -25,7 +25,7 @@ export function TicketListPage({ admin = false }) {
     setError("");
     try {
       const { data } = await api.get("/tickets", {
-        params: { page, limit: 10, sortBy: "updatedAt", ...activeFilters },
+        params: cleanParams({ page, limit: 10, sortBy: "updatedAt", ...activeFilters }),
       });
       setTickets(data.data.tickets);
       setMeta(data.meta);
@@ -87,10 +87,24 @@ export function TicketListPage({ admin = false }) {
             </Field>
           </div>
         </div>
-        <p className="mt-3 text-xs text-slate-500">{meta.total} {meta.total === 1 ? "ticket" : "tickets"} found</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">{meta.total} {meta.total === 1 ? "ticket" : "tickets"} found</p>
+          {(filters.status || filters.category || filters.priority || filters.search) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchValue("");
+                setFilters({ status: "", category: "", priority: "", search: "", sortBy: "updatedAt", order: "desc" });
+              }}
+              className="text-xs font-semibold text-brand-700 hover:text-brand-800"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </Card>
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => load(meta.page)} /></div>}
-      {loading ? <Card><LoadingState label="Loading tickets..." /></Card> : <TicketTable tickets={tickets} admin={admin} />}
+      {loading ? <TableSkeleton rows={6} /> : <TicketTable tickets={tickets} admin={admin} />}
       <div className="mt-4 flex items-center justify-between">
         <p className="text-xs text-slate-500">Page {meta.page} of {Math.max(1, meta.pages)}</p>
         <div className="flex gap-2">
@@ -146,6 +160,7 @@ export function TicketDetailPage({ admin = false }) {
   const [commentText, setCommentText] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [resolutionDetails, setResolutionDetails] = useState("");
+  const [pendingResolve, setPendingResolve] = useState(false);
   const detailBase = admin ? "/admin/tickets" : "/app/tickets";
   const canEdit = ticket && (admin || (ticket.createdBy?._id === user._id && ticket.status === "Open"));
 
@@ -191,12 +206,28 @@ export function TicketDetailPage({ admin = false }) {
   };
 
   const updateStatus = async (status) => {
+    if (status === "Resolved" && !resolutionDetails.trim()) {
+      setPendingResolve(true);
+      return;
+    }
+    setPendingResolve(false);
     try {
       const payload = { status };
-      if (status === "Resolved") payload.resolutionDetails = resolutionDetails;
+      if (status === "Resolved") payload.resolutionDetails = resolutionDetails.trim();
       const { data } = await api.patch(`/tickets/${id}/status`, payload);
       setTicket(data.data.ticket);
       notify(`Ticket marked ${status.toLowerCase()}`);
+      load();
+    } catch (requestError) {
+      notify(getErrorMessage(requestError), "error");
+    }
+  };
+
+  const updatePriority = async (priority) => {
+    try {
+      const { data } = await api.put(`/tickets/${id}`, { priority });
+      setTicket(data.data.ticket);
+      notify(`Priority updated to ${priority}`);
       load();
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
@@ -244,7 +275,7 @@ export function TicketDetailPage({ admin = false }) {
     }
   };
 
-  if (loading) return <LoadingState label="Loading ticket details..." />;
+  if (loading) return <DetailSkeleton />;
   if (error || !ticket) return <ErrorState message={error || "Ticket not found"} onRetry={load} />;
 
   const canCancel = ticket.status === "Open" && (admin || ticket.createdBy?._id === user._id);
@@ -293,24 +324,37 @@ export function TicketDetailPage({ admin = false }) {
           {admin && (
             <Card className="p-5">
               <h2 className="font-semibold text-navy-950">Manage ticket</h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <Field as="select" label="Update status" value={ticket.status} onChange={(event) => updateStatus(event.target.value)}>
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <Field as="select" label="Update status" value={pendingResolve ? "Resolved" : ticket.status} onChange={(event) => updateStatus(event.target.value)}>
                   {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
                 </Field>
-                {!["Closed", "Cancelled"].includes(ticket.status) && (
+                <Field as="select" label="Priority" value={ticket.priority} onChange={(event) => updatePriority(event.target.value)}>
+                  {priorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+                </Field>
+                {!["Closed", "Cancelled"].includes(ticket.status) ? (
                   <Field as="select" label="Assign to administrator" value={ticket.assignedTo?._id || ""} onChange={(event) => assign(event.target.value)}>
                     <option value="">Unassigned</option>
                     {admins.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
                   </Field>
-                )}
-                {ticket.status !== "Open" && (
-                  <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                ) : (
+                  <div className="flex items-center gap-2 self-end rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
                     <UserRound className="h-4 w-4 text-slate-400" /> Assigned to {ticket.assignedTo?.name || "nobody"}
                   </div>
                 )}
               </div>
               {ticket.status !== "Resolved" && ticket.status !== "Closed" && ticket.status !== "Cancelled" && (
-                <Field className="mt-4" as="textarea" label="Resolution details (required to resolve)" value={resolutionDetails} onChange={(event) => setResolutionDetails(event.target.value)} maxLength={3000} placeholder="Describe the fix or next steps" />
+                <div className="mt-4 space-y-3">
+                  <Field as="textarea" label="Resolution details (required to resolve)" value={resolutionDetails} onChange={(event) => setResolutionDetails(event.target.value)} maxLength={3000} placeholder="Describe the fix or next steps" />
+                  {pendingResolve && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                      <span>Enter resolution details above, then confirm to mark this ticket resolved.</span>
+                      <div className="flex gap-2">
+                        <Button variant="secondary" className="min-h-8 px-3 py-1 text-xs" onClick={() => setPendingResolve(false)}>Cancel</Button>
+                        <Button className="min-h-8 px-3 py-1 text-xs" disabled={!resolutionDetails.trim()} onClick={() => updateStatus("Resolved")}>Resolve ticket</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </Card>
           )}

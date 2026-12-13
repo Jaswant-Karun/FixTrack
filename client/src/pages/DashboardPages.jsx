@@ -8,7 +8,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { Card, EmptyState, ErrorState, LoadingState, PageHeader, formatDate } from "../components/ui";
+import { Card, DashboardSkeleton, EmptyState, ErrorState, PageHeader, formatDate } from "../components/ui";
 import TicketTable from "../components/TicketTable";
 import api from "../services/api";
 
@@ -56,7 +56,7 @@ export function UserDashboard() {
 
   useEffect(() => { load(); }, [load]);
   if (error && !data) return <ErrorState message={error} onRetry={load} />;
-  if (!data) return <LoadingState label="Loading your dashboard..." />;
+  if (!data) return <DashboardSkeleton cards={4} />;
 
   const { summary, tickets } = data;
   return (
@@ -109,7 +109,7 @@ export function AdminDashboard() {
 
   useEffect(() => { load(); }, [load]);
   if (error && !data) return <ErrorState message={error} onRetry={load} />;
-  if (!data) return <LoadingState label="Loading operations dashboard..." />;
+  if (!data) return <DashboardSkeleton cards={5} />;
 
   const metrics = [
     ["Total tickets", data.summary.total, TicketCheck, "blue"],

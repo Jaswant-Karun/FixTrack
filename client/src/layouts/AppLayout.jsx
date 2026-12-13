@@ -28,6 +28,7 @@ export default function AppLayout() {
         { to: "/admin/tickets", label: "All tickets", icon: ClipboardList },
         { to: "/admin/users", label: "People", icon: Users },
         { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+        { to: "/admin/profile", label: "My profile", icon: Settings },
       ]
     : [
         { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
