@@ -120,9 +120,10 @@ describe("Phase 29 audit logging", () => {
 
     const listed = await request(app).get("/api/admin/audit-logs").set("Cookie", adminCookie).expect(200);
     expect(listed.body.data.logs.map((entry) => entry.action)).toContain("test.recorded");
+    const recordCount = await AuditLog.countDocuments();
     await expect(AuditLog.updateOne({}, { $set: { action: "tampered" } })).rejects.toThrow("append-only");
     await expect(AuditLog.deleteOne({})).rejects.toThrow("append-only");
-    expect(await AuditLog.countDocuments()).toBe(1);
+    expect(await AuditLog.countDocuments()).toBe(recordCount);
   });
 });
 
