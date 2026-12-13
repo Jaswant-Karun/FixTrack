@@ -1,6 +1,10 @@
 const User = require("../models/User");
 const Notification = require("../models/Notification");
 
+function idString(value) {
+  return value?._id ? value._id.toString() : value?.toString();
+}
+
 function ticketLink(role, ticketId) {
   const prefix = role === "ADMIN" ? "/admin" : role === "AGENT" ? "/agent" : "/app";
   return `${prefix}/tickets/${ticketId}`;
@@ -32,8 +36,8 @@ async function notifyUsers({
   link = "",
   excludeUserId = null,
 }) {
-  const recipientIds = [...new Set((recipients || []).filter(Boolean).map((id) => id.toString()))]
-    .filter((id) => id !== excludeUserId?.toString());
+  const recipientIds = [...new Set((recipients || []).filter(Boolean).map(idString))]
+    .filter((id) => id !== idString(excludeUserId));
   if (!recipientIds.length) return [];
 
   const users = await User.find({ _id: { $in: recipientIds } }).select("_id role");

@@ -12,6 +12,7 @@ const { Ticket } = require("../models/Ticket");
 const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
+const Notification = require("../models/Notification");
 
 let mongo;
 let admin;
@@ -740,6 +741,96 @@ describe("ticket workflows", () => {
     expect(oversized.status).toBe(413);
     expect(regexSearch.status).toBe(200);
     expect(regexSearch.body.data.tickets).toHaveLength(0);
+  });
+});
+
+describe("notification workflows", () => {
+  it("generates deduplicated ticket events and scopes paginated notifications to their recipient", async () => {
+    const owner = await createUser({ name: "Notification Owner" });
+    const firstAgent = await createUser({ name: "First Agent", role: "AGENT" });
+    const secondAgent = await createUser({ name: "Second Agent", role: "AGENT" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const firstAgentCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: firstAgent.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const secondAgentCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: secondAgent.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const ticket = await createTicket(owner);
+
+    const initialAssignment = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: firstAgent.id });
+    await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: firstAgent.id });
+    const reassignment = await request(app)
+      .patch(`/api/tickets/${ticket.id}/assign`)
+      .set("Cookie", adminCookie)
+      .send({ assignedTo: secondAgent.id });
+    const statusChange = await request(app)
+      .patch(`/api/tickets/${ticket.id}/status`)
+      .set("Cookie", secondAgentCookie)
+      .send({ status: "In Progress" });
+    const comment = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie)
+      .send({ content: `Please investigate this, @${secondAgent.email}` });
+    const majorIncident = await request(app)
+      .patch(`/api/tickets/${ticket.id}/major-incident`)
+      .set("Cookie", adminCookie)
+      .send({ isMajorIncident: true, reason: "Critical customer impact" });
+
+    expect(initialAssignment.status).toBe(200);
+    expect(reassignment.status).toBe(200);
+    expect(statusChange.status).toBe(200);
+    expect(comment.status).toBe(201);
+    expect(majorIncident.status).toBe(200);
+    expect(await Notification.countDocuments({ recipient: firstAgent._id, type: "ticket_assigned" })).toBe(1);
+    expect(await Notification.countDocuments({ recipient: firstAgent._id, type: "ticket_reassigned" })).toBe(1);
+    expect(await Notification.countDocuments({ recipient: secondAgent._id, type: "ticket_reassigned" })).toBe(1);
+    expect(await Notification.countDocuments({ recipient: secondAgent._id, type: "new_comment" })).toBe(1);
+    expect(await Notification.countDocuments({ recipient: secondAgent._id, type: "mention" })).toBe(1);
+    expect(await Notification.countDocuments({ recipient: owner._id, type: "ticket_status_changed" })).toBe(1);
+    expect(await Notification.countDocuments({ recipient: owner._id, type: "major_incident_declared" })).toBe(1);
+
+    const agentFeed = await request(app).get("/api/notifications").set("Cookie", secondAgentCookie)
+      .query({ page: 1, limit: 2, status: "unread" });
+    expect(agentFeed.status).toBe(200);
+    expect(agentFeed.body.data.notifications).toHaveLength(2);
+    expect(agentFeed.body.data.unreadCount).toBe(4);
+    expect(agentFeed.body.meta).toMatchObject({ page: 1, limit: 2, total: 4, pages: 2 });
+    expect(agentFeed.body.data.notifications.every((entry) => entry.recipient === secondAgent.id)).toBe(true);
+
+    const anotherUsersNotification = await Notification.findOne({ recipient: owner._id, isRead: false });
+    const forbiddenRead = await request(app)
+      .patch(`/api/notifications/${anotherUsersNotification.id}/read`)
+      .set("Cookie", secondAgentCookie);
+    const markedRead = await request(app)
+      .patch(`/api/notifications/${agentFeed.body.data.notifications[0]._id}/read`)
+      .set("Cookie", secondAgentCookie);
+    const markedUnread = await request(app)
+      .patch(`/api/notifications/${agentFeed.body.data.notifications[0]._id}/unread`)
+      .set("Cookie", secondAgentCookie);
+    const readAll = await request(app).patch("/api/notifications/read-all").set("Cookie", secondAgentCookie);
+    const finalFeed = await request(app).get("/api/notifications").set("Cookie", secondAgentCookie);
+
+    expect(forbiddenRead.status).toBe(404);
+    expect(markedRead.body.data.notification.isRead).toBe(true);
+    expect(markedUnread.body.data.notification.isRead).toBe(false);
+    expect(readAll.status).toBe(200);
+    expect(finalFeed.body.data.unreadCount).toBe(0);
+    expect((await Notification.findById(anotherUsersNotification._id)).isRead).toBe(false);
   });
 });
 

@@ -14,11 +14,13 @@ User (1) ────< authors (author) ─────── (N) Comment
 User (1) ────< performs (performedBy) ─ (N) Activity
 Ticket (1) ──< has (ticket) ─────────── (N) Comment
 Ticket (1) ──< logs (ticket) ────────── (N) Activity
+User (1) ────< receives (recipient) ── (N) Notification
 ```
 
 - A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
 - A **Team** has support-user members and an optional leader, and can route many **Tickets**.
 - A **Ticket** belongs to one creator (`createdBy`), optionally references one assignee (`assignedTo`) and one team (`team`), and owns chronological **Comments** and immutable **Activity** audit events.
+- A **Notification** belongs to one recipient (`recipient`) and optionally links to a ticket; unique event keys make repeated event processing idempotent.
 
 ## Schemas & Constraints
 
@@ -90,6 +92,19 @@ Ticket (1) ──< logs (ticket) ────────── (N) Activity
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Audit timestamps |
 
 - **Indexes**: `{ ticket: 1, createdAt: -1 }` for ticket history timelines and `{ createdAt: -1 }` for recent admin dashboard activity.
+
+### 6. `Notification` (`server/models/Notification.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `recipient` | ObjectId | `ref: "User"`, required, indexed | Notification is visible only to this user |
+| `type` | String | Enumerated event type | Assignment, status, comment/mention, SLA, approval, and major-incident events |
+| `title`, `message` | String | Required, length-limited | Notification display content |
+| `link` | String | `maxlength: 200` | In-app route to the related ticket |
+| `isRead` | Boolean | `default: false`, indexed | Read/unread state |
+| `eventKey` | String | Unique, sparse | Prevents duplicate persisted records for the same event |
+| `createdAt` | Date | Timestamp | Event display and ordering |
+
+- **Indexes**: unique sparse `eventKey`; `{ recipient: 1, isRead: 1, createdAt: -1 }` and `{ recipient: 1, type: 1, createdAt: -1 }` for scoped feeds and filters.
 
 ## Duplicate Key & Validation Error Handling
 

@@ -68,6 +68,7 @@ export default function NotificationPage() {
     setSavingId(item._id);
     try {
       await api.patch(`/notifications/${item._id}/${isRead ? "read" : "unread"}`);
+      window.dispatchEvent(new CustomEvent("fixtrack:notifications-updated"));
       await load();
     } catch (requestError) {
       notify(getErrorMessage(requestError), "error");
@@ -80,6 +81,7 @@ export default function NotificationPage() {
     setSavingAll(true);
     try {
       await api.patch("/notifications/read-all");
+      window.dispatchEvent(new CustomEvent("fixtrack:notifications-updated"));
       await load();
       notify("All notifications marked as read");
     } catch (requestError) {
@@ -95,6 +97,7 @@ export default function NotificationPage() {
       setSavingId(item._id);
       try {
         await api.patch(`/notifications/${item._id}/read`);
+        window.dispatchEvent(new CustomEvent("fixtrack:notifications-updated"));
       } catch (requestError) {
         notify(getErrorMessage(requestError), "error");
         setSavingId("");

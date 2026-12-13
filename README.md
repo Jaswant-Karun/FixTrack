@@ -12,10 +12,11 @@ Teams and organizations frequently track technical issues and internal service r
 FixTrack provides a role-based web workspace built on MongoDB, Express, React, and Node.js. Members submit structured service requests, track live progress, collaborate with support staff through comments, and view immutable activity histories. Administrators triage incoming tickets, assign owners, update priorities and statuses with resolution notes, manage user roles, and monitor real MongoDB-backed operational analytics.
 
 ## 4. Key features
-- **Authentication & RBAC**: Registration, login, logout, session restoration (`HttpOnly` JWT cookies), `bcryptjs` password hashing, rate-limited auth endpoints, and strict backend role enforcement (`USER` / `ADMIN`).
+- **Authentication & RBAC**: Registration, login, logout, session restoration (`HttpOnly` JWT cookies), `bcryptjs` password hashing, rate-limited auth endpoints, and strict backend role enforcement (`USER` / `AGENT` / `ADMIN`).
 - **Ticket Lifecycle**: Unique `FT-*` ticket numbers, categories (`Hardware`, `Software`, `Network`, `Account Access`, `Other`), priorities (`Low`, `Medium`, `High`, `Critical`), statuses (`Open`, `In Progress`, `Resolved`, `Closed`, `Cancelled`), ownership isolation, and resolution retention.
 - **Discovery & Search**: Server-side search (ticket number, title, description), multi-filter combinations (status, category, priority, assignee, creation date range), severity-ordered priority sorting, pagination, and 300ms debounced frontend search.
 - **Comments & Immutable Activity History**: Chronological ticket conversations and vertical audit timelines recording creation, edits, priority changes, assignments, status transitions, comments, and resolutions.
+- **Notification Center**: Persistent, recipient-scoped ticket, comment/mention, SLA, approval, and major-incident notifications with read/unread controls, filters, pagination, and in-app navigation.
 - **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
 - **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
 

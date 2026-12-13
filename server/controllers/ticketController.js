@@ -635,7 +635,7 @@ async function addComment(req, res) {
   if (requestedMentionIds.some((id) => !eligibleIds.has(id))) {
     throw httpError("Mentions must be ticket participants or members of its support team", 422);
   }
-  const emailMentions = [...req.body.content.matchAll(/(?:^|\\s)@([\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,})/g)]
+  const emailMentions = [...req.body.content.matchAll(/(?:^|\s)@([\w.+-]+@[\w.-]+\.[A-Za-z]{2,})/g)]
     .map((match) => match[1].toLowerCase());
   const emailMentionUsers = emailMentions.length
     ? await User.find({ _id: { $in: [...eligibleIds] }, email: { $in: emailMentions } }).select("_id")

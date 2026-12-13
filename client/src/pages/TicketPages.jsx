@@ -912,7 +912,7 @@ export function TicketDetailPage({ admin = false }) {
             </div>
             {!["Closed", "Cancelled"].includes(ticket.status) && (
               <form onSubmit={addComment} className="mt-5 border-t border-slate-100 pt-5">
-                <Field as="textarea" label="Add a comment" value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={3000} placeholder="Write an update or ask a question..." />
+                <Field as="textarea" label="Add a comment" hint="Mention a ticket participant or teammate with @email to notify them." value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={3000} placeholder="Write an update or ask a question..." />
                 <div className="mt-3 flex justify-end"><Button type="submit" loading={saving} disabled={saving || !commentText.trim()}><Send className="h-4 w-4" /> Send comment</Button></div>
               </form>
             )}

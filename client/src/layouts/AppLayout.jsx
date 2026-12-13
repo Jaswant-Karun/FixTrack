@@ -59,6 +59,12 @@ export default function AppLayout() {
   }, [loadNotifications]);
 
   useEffect(() => {
+    const refresh = () => loadNotifications();
+    window.addEventListener("fixtrack:notifications-updated", refresh);
+    return () => window.removeEventListener("fixtrack:notifications-updated", refresh);
+  }, [loadNotifications]);
+
+  useEffect(() => {
     if (!menuOpen && !notifOpen) return undefined;
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
