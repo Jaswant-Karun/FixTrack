@@ -27,6 +27,12 @@ User (1) ────< owns (owner) ──────────── (N) Pro
 Problem (1) ──< links incidents ──────── (N) Ticket
 Problem (1) ──< records (problem) ────── (N) ProblemActivity
 User (1) ────< authors (actor) ───────── (N) ProblemActivity
+User (1) ────< requests (requestedBy) ── (N) ChangeRequest
+User (1) ────< owns (owner) ──────────── (N) ChangeRequest
+ChangeRequest (1) ──< links incidents ── (N) Ticket
+ChangeRequest (1) ──< links problems ─── (N) Problem
+ChangeRequest (1) ──< records (change) ─ (N) ChangeActivity
+User (1) ────< performs (actor) ──────── (N) ChangeActivity
 ```
 
 - A **User** can create many **Tickets**, be assigned many **Tickets** (when `AGENT` or `ADMIN`), join multiple **Teams**, lead a team, author many **Comments**, and perform many **Activity** entries.
@@ -37,6 +43,8 @@ User (1) ────< authors (actor) ───────── (N) ProblemAc
 - A **KnowledgeArticle** is written by a support user and is publicly readable only while published. **ArticleFeedback** stores one changeable helpful/not-helpful rating per authenticated user and article.
 - An **Asset** may be assigned to one account and linked to many support **Tickets**. Each creation, edit, assignment, unassignment, or maintenance entry is recorded as an **AssetHistory** event.
 - A **Problem** is owned by a support user and can link multiple incident **Tickets**. Investigation notes and every recorded state change are append-only **ProblemActivity** events. Similarity suggestions are never treated as confirmed links or root-cause findings.
+- A **ChangeRequest** is submitted by a support user, may be assigned to an agent or administrator, and may reference multiple incident **Tickets** and **Problem** records. Every review, approval decision, schedule, implementation result, and related-record change is appended to **ChangeActivity**.
+- Every change type requires administrator review and approval before scheduling. Requesters cannot approve their own changes. Emergency changes additionally require an administrator other than the requester and implementation actor to record a post-implementation review before the result becomes final.
 
 ## Schemas & Constraints
 
@@ -225,6 +233,36 @@ User (1) ────< authors (actor) ───────── (N) ProblemAc
 | `createdAt`, `updatedAt` | Date | `timestamps: true` | Chronological audit ordering |
 
 - **Index**: `{ problem: 1, createdAt: -1 }` supports the problem activity timeline.
+
+### 15. `ChangeRequest` (`server/models/ChangeRequest.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `changeNumber` | String | Required, unique, indexed | Automatically generated `CHG-*` identifier |
+| `type`, `status`, `approvalStatus` | String | Enumerated | Standard/Normal/Emergency; controlled workflow state; Pending/Approved/Rejected |
+| `title`, `description`, `businessJustification` | String | Required, trimmed, length-limited | Change proposal and business need |
+| `riskAssessment`, `impactAssessment`, `rollbackPlan` | String | Required, trimmed, length-limited | Required review material for each change type |
+| `plannedStart`, `plannedEnd` | Date | Required; end must follow start | Requested and administrator-confirmed change window |
+| `requestedBy`, `owner` | ObjectId | `ref: "User"` | Requester is derived from the session; owner must be an existing AGENT or ADMIN |
+| `reviewNotes`, `reviewedBy`, `reviewedAt` | String / ObjectId / Date | Review audit | Administrator review must precede approval |
+| `approvalNotes`, `approvedBy`, `approvedAt`, `rejectedBy`, `rejectedAt` | String / ObjectId / Date | Decision audit | Only an administrator other than the requester may approve or reject |
+| `implementationStartedAt`, `implementationBy`, `implementationResult`, `implementationDetails`, `implementedAt` | Date / ObjectId / String | Nullable until implementation | Owner or administrator starts and records the result |
+| `postImplementationReview`, `postImplementationReviewedBy`, `postImplementationReviewedAt` | String / ObjectId / Date | Required to finalize emergency outcomes | Administrator reviewer must differ from requester and implementation actor |
+| `linkedIncidents`, `linkedProblems` | `[ObjectId]` | `ref: "Ticket"` / `ref: "Problem"` | Explicitly confirmed related records; agent incident links respect ticket access |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Change record lifecycle |
+
+- **Indexes**: unique `changeNumber`; `{ status: 1, updatedAt: -1 }`; `{ type: 1, approvalStatus: 1, createdAt: -1 }`; `{ owner: 1, status: 1, plannedStart: 1 }`; indexes on linked record arrays; text index on title, description, and change number.
+- **Workflow**: Submitted → Under Review → Approved/Rejected → Scheduled → Implementing → Successful/Failed. Emergency implementation outcomes enter `Post-Implementation Review` and cannot become final until an administrator records the retrospective review. All change types require approval.
+
+### 16. `ChangeActivity` (`server/models/ChangeActivity.js`)
+| Field | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `change` | ObjectId | `ref: "ChangeRequest"`, required, indexed | Parent change record |
+| `actor` | ObjectId | `ref: "User"`, nullable | Authenticated staff member who performed the action |
+| `action`, `summary` | String | Required, enumerated / length-limited | Submission, review, decision, schedule, implementation, outcome, or link event |
+| `details`, `previousValue`, `newValue` | String | Optional, length-limited | Review/decision/outcome notes and before/after values |
+| `createdAt`, `updatedAt` | Date | `timestamps: true` | Chronological audit ordering |
+
+- **Index**: `{ change: 1, createdAt: -1 }` supports the change history timeline.
 
 ## Duplicate Key & Validation Error Handling
 

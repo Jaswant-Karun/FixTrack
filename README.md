@@ -20,6 +20,7 @@ FixTrack provides a role-based web workspace built on MongoDB, Express, React, a
 - **Knowledge Base**: Public published-article browsing and search, category filters, related guides, staff authoring and publishing, user feedback, and article suggestions on ticket forms and details.
 - **IT Asset Management**: Real-record inventory, staff-controlled asset edits and assignments, asset maintenance/history, warranty-expiry alerts, and links between assigned assets and support tickets.
 - **Problem Management**: Staff-owned investigations for recurring incidents, confirmed incident links, evidence notes, verified root cause, workaround and permanent resolution tracking, closure details, and audit history. Category/keyword matches are suggestions only and never infer root cause.
+- **Change Management**: Staff-submitted Standard, Normal, and Emergency changes with risk/impact review, administrator approval, scheduling, controlled implementation outcomes, incident/problem links, and immutable history. Emergency changes require an independent administrator post-implementation review before final outcome.
 - **Notification Center**: Persistent, recipient-scoped ticket, comment/mention, SLA, approval, and major-incident notifications with read/unread controls, filters, pagination, and in-app navigation.
 - **Dashboards & Real Analytics**: User summary/activity dashboard, administrator operations overview with critical alerts, user management with per-user ticket counts, and MongoDB-aggregated Recharts analytics (including average resolution time and missing-timestamp handling).
 - **Responsive UI**: Navy/blue SaaS workspace with desktop sidebar, collapsible mobile drawer, mobile ticket/user cards, skeleton loaders, confirmation dialogs, and toast notifications.
@@ -71,7 +72,7 @@ FixTrack/
 │       ├── components/   Shared UI primitives, Modal, skeletons, guards, TicketForm, TicketTable, KnowledgeSuggestions
 │       ├── context/      AuthContext, ToastContext
 │       ├── layouts/      AppLayout (desktop sidebar + mobile drawer)
-│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, KnowledgePages, AssetPages, ProblemPages, ProfilePage, AdminPages
+│       ├── pages/        Landing, NotFound, AuthPages, DashboardPages, TicketPages, KnowledgePages, AssetPages, ProblemPages, ChangePages, ProfilePage, AdminPages
 │       ├── services/     Axios client, authService, cleanParams
 │       └── test/         React Testing Library workflow tests
 └── server/
@@ -82,10 +83,10 @@ FixTrack/
     ├── package.json
     ├── vitest.config.js
     ├── config/           MongoDB connect & disconnect management
-    ├── controllers/      authController, ticketController, assetController, problemController, adminController
+    ├── controllers/      authController, ticketController, assetController, problemController, changeController, adminController
     ├── middleware/       auth, errorHandler, requestLogger, validate
-    ├── models/           User, Ticket, Asset, AssetHistory, Problem, ProblemActivity, Comment, Activity
-    ├── routes/           authRoutes, ticketRoutes, assetRoutes, problemRoutes, adminRoutes
+    ├── models/           User, Ticket, Asset, AssetHistory, Problem, ProblemActivity, ChangeRequest, ChangeActivity, Comment, Activity
+    ├── routes/           authRoutes, ticketRoutes, assetRoutes, problemRoutes, changeRoutes, adminRoutes
     ├── scripts/          promoteAdmin CLI
     ├── services/         healthService
     ├── tests/            Supertest & Mongoose integration suites
@@ -99,6 +100,7 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 - **`Ticket`**: unique `ticketNumber` (`FT-*`), `title`, `description`, `category`, `priority`, `status`, `createdBy`, `assignedTo`, optional related `asset`, `resolutionDetails`, `resolvedAt`, `timestamps`.
 - **`Asset` / `AssetHistory`**: real inventory and assignment records, warranty dates, maintenance notes, and immutable actor-attributed change history.
 - **`Problem` / `ProblemActivity`**: support investigations, staff-confirmed incident links, owner and lifecycle fields, verified cause/resolution notes, and append-only investigation history.
+- **`ChangeRequest` / `ChangeActivity`**: typed change plans, approval/review decisions, planned windows, implementation outcomes, emergency post-review, related records, and append-only audit entries.
 - **`Comment`**: `ticket`, `author`, `content`, `timestamps`.
 - **`Activity`**: `ticket`, `performedBy`, `action`, `previousValue`, `newValue`, `timestamps`.
 
@@ -149,6 +151,16 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 | `POST` / `GET` / `PATCH` | `/api/problems` and `/api/problems/:id` | `AGENT`/`ADMIN` | Create, retrieve, and update investigations; closure requires closure details |
 | `POST` | `/api/problems/:id/notes` | `AGENT`/`ADMIN` | Append a timestamped investigation note |
 | `POST` / `DELETE` | `/api/problems/:id/incidents` and `/api/problems/:id/incidents/:incidentId` | `AGENT`/`ADMIN` | Explicitly confirm or remove incident links; agents are scoped to incidents they can access |
+| `GET` | `/api/changes` and `/api/changes/summary` | `AGENT`/`ADMIN` | Filter and paginate change requests; load current workflow dashboard counts |
+| `GET` | `/api/changes/owners`, `/api/changes/incidents`, `/api/changes/problems` | `AGENT`/`ADMIN` | List valid owners and searchable link targets; incident search respects agent ticket access |
+| `POST` / `GET` / `PATCH` | `/api/changes` and `/api/changes/:id` | `AGENT`/`ADMIN` | Submit, retrieve, or edit a request before administrator review |
+| `POST` | `/api/changes/:id/review` | `ADMIN` (not requester) | Record review notes and move a submitted change into review |
+| `POST` | `/api/changes/:id/approval` | `ADMIN` (not requester) | Approve or reject a reviewed change; rejection requires a reason |
+| `POST` | `/api/changes/:id/schedule` | `AGENT`/`ADMIN` | Schedule only an approved change with an assigned owner |
+| `PATCH` | `/api/changes/:id/owner` | `ADMIN` | Assign or clear the support change owner before scheduling |
+| `POST` | `/api/changes/:id/implementation/start` and `/implementation/outcome` | Assigned owner or `ADMIN` | Start implementation and record its successful/failed result |
+| `POST` | `/api/changes/:id/post-implementation-review` | `ADMIN` (not requester or implementation actor) | Complete the mandatory emergency retrospective before final outcome |
+| `POST` / `DELETE` | `/api/changes/:id/incidents` and `/api/changes/:id/problems` | `AGENT`/`ADMIN` | Explicitly link or unlink related records before implementation is scheduled |
 | `POST` | `/api/assets/:id/maintenance` | `AGENT`/`ADMIN` | Record maintenance in the asset history |
 | `POST` | `/api/tickets` | Authenticated | Optionally link a ticket to an asset assigned to the requester |
 | `GET` | `/api/admin/dashboard` | Admin | Summary counts, `totalUsers`, `criticalAlerts`, distributions, workload, recent activity |

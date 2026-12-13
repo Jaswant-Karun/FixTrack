@@ -402,6 +402,7 @@ async function reviewEmergencyOutcome(req, res) {
   if (change.type !== "Emergency" || change.status !== "Post-Implementation Review") {
     throw httpError("Only emergency changes awaiting post-implementation review can be reviewed", 409);
   }
+  assertIsNotRequester(change, req.user, "post-implementation review");
   if (change.implementationBy?.toString() === userId(req.user)) {
     throw httpError("The implementation actor cannot perform the emergency post-implementation review", 403);
   }
