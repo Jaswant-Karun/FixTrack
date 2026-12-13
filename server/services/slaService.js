@@ -614,7 +614,7 @@ async function applyTicketSlaSync(ticket, options = {}) {
   ticket.sla.timezone = policy.businessHours?.timezone || "UTC";
   ticket.sla.lastEvaluatedAt = now;
 
-  if (recordFirstResponse && !ticket.firstResponseAt && actor?.role === "ADMIN") {
+  if (recordFirstResponse && !ticket.firstResponseAt && ["ADMIN", "AGENT"].includes(actor?.role)) {
     ticket.firstResponseAt = now;
     const responseElapsed = calculateActiveElapsedMs(
       ticket.createdAt || now,
@@ -734,7 +734,7 @@ async function applyEscalationRuleIfNeeded(ticket, policy, { isBreach, breachTyp
     }
 
     if (rules.autoAssignAdmin && !ticket.assignedTo) {
-      const candidate = await User.findOne({ _id: rules.autoAssignAdmin, role: "ADMIN" }).select("_id name");
+      const candidate = await User.findOne({ _id: rules.autoAssignAdmin, role: { $in: ["ADMIN", "AGENT"] } }).select("_id name");
       if (candidate) {
         updateOps.assignedTo = candidate._id;
         autoAssignedAdmin = candidate;

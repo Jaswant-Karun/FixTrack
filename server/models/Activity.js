@@ -13,6 +13,7 @@ const activitySchema = new mongoose.Schema(
         "severity_changed",
         "status_changed",
         "assigned",
+        "team_assigned",
         "resolved",
         "reopened",
         "escalated",

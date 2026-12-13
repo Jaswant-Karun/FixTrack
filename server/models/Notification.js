@@ -12,6 +12,7 @@ const notificationSchema = new mongoose.Schema(
         "sla_warning",
         "sla_breach",
         "sla_escalated",
+        "ticket_assigned",
         "ticket_updated",
         "system",
       ],

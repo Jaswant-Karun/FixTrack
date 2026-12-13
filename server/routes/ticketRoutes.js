@@ -37,7 +37,7 @@ router.get("/:id/activity", idRule, validate, asyncHandler(ticketController.list
 router.post("/:id/reopen", reopenRules, validate, asyncHandler(ticketController.reopenIncident));
 router.patch(
   "/:id/status",
-  requireRole("ADMIN"),
+  requireRole("ADMIN", "AGENT"),
   statusRules,
   validate,
   asyncHandler(ticketController.updateStatus),
@@ -48,6 +48,13 @@ router.patch(
   assignRules,
   validate,
   asyncHandler(ticketController.assignTicket),
+);
+router.patch(
+  "/:id/claim",
+  requireRole("AGENT", "ADMIN"),
+  idRule,
+  validate,
+  asyncHandler(ticketController.claimTicket),
 );
 router.patch(
   "/:id/approval",

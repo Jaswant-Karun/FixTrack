@@ -119,7 +119,7 @@ async function listUsers(req, res) {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const filter = {};
-  if (req.query.role && ["USER", "ADMIN"].includes(req.query.role)) filter.role = req.query.role;
+  if (req.query.role && ["USER", "AGENT", "ADMIN"].includes(req.query.role)) filter.role = req.query.role;
   if (req.query.search?.trim()) {
     const escaped = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     filter.$or = [
@@ -147,8 +147,8 @@ async function listUsers(req, res) {
 }
 
 async function updateUserRole(req, res, next) {
-  if (!["USER", "ADMIN"].includes(req.body.role)) {
-    return next(Object.assign(new Error("Role must be USER or ADMIN"), { statusCode: 422 }));
+  if (!["USER", "AGENT", "ADMIN"].includes(req.body.role)) {
+    return next(Object.assign(new Error("Role must be USER, AGENT, or ADMIN"), { statusCode: 422 }));
   }
   if (req.params.id === req.user._id.toString() && req.body.role !== "ADMIN") {
     return next(Object.assign(new Error("You cannot remove your own administrator access"), { statusCode: 409 }));

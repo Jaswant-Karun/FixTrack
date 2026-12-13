@@ -40,6 +40,7 @@ const ticketSchema = new mongoose.Schema(
     approvalNote: { type: String, trim: true, maxlength: 500, default: "" },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    team: { type: mongoose.Schema.Types.ObjectId, ref: "Team", default: null, index: true },
     resolutionDetails: { type: String, trim: true, maxlength: 3000, default: "" },
     resolvedAt: { type: Date, default: null },
     firstResponseAt: { type: Date, default: null },
@@ -88,6 +89,7 @@ ticketSchema.index({ createdAt: -1 });
 ticketSchema.index({ status: 1, createdAt: -1 });
 ticketSchema.index({ createdBy: 1, status: 1, updatedAt: -1 });
 ticketSchema.index({ assignedTo: 1, status: 1, createdAt: -1 });
+ticketSchema.index({ team: 1, status: 1, createdAt: -1 });
 ticketSchema.index({ category: 1, priority: 1 });
 ticketSchema.index({ isMajorIncident: 1, status: 1, severity: 1 });
 ticketSchema.index({ title: "text", description: "text", ticketNumber: "text" });

@@ -20,7 +20,7 @@ router.get(
   "/users",
   query("page").optional({ values: "falsy" }).isInt({ min: 1 }).withMessage("Page must be a positive integer"),
   query("limit").optional({ values: "falsy" }).isInt({ min: 1, max: 100 }).withMessage("Limit must be between 1 and 100"),
-  query("role").optional({ values: "falsy" }).isIn(["USER", "ADMIN"]).withMessage("Role filter is invalid"),
+  query("role").optional({ values: "falsy" }).isIn(["USER", "AGENT", "ADMIN"]).withMessage("Role filter is invalid"),
   query("search").optional({ values: "falsy" }).isLength({ max: 120 }).withMessage("Search cannot exceed 120 characters"),
   validate,
   asyncHandler(adminController.listUsers),
@@ -28,7 +28,7 @@ router.get(
 router.patch(
   "/users/:id/role",
   param("id").isMongoId().withMessage("User ID is invalid"),
-  body("role").isIn(["USER", "ADMIN"]).withMessage("Role must be USER or ADMIN"),
+  body("role").isIn(["USER", "AGENT", "ADMIN"]).withMessage("Role must be USER, AGENT, or ADMIN"),
   validate,
   asyncHandler(adminController.updateUserRole),
 );

@@ -83,9 +83,15 @@ const unlinkRelatedRules = [
 
 const assignRules = [
   idRule,
-  body().custom((_, { req }) => Object.prototype.hasOwnProperty.call(req.body, "assignedTo"))
-    .withMessage("Provide an assignee ID or null to unassign"),
+  body()
+    .custom(
+      (_, { req }) =>
+        Object.prototype.hasOwnProperty.call(req.body, "assignedTo") ||
+        Object.prototype.hasOwnProperty.call(req.body, "team"),
+    )
+    .withMessage("Provide an assignee ID, team ID, or null to unassign"),
   body("assignedTo").optional({ nullable: true }).isMongoId().withMessage("Assignee is invalid"),
+  body("team").optional({ nullable: true }).isMongoId().withMessage("Team ID is invalid"),
 ];
 
 const commentRules = [
@@ -108,6 +114,8 @@ const listRules = [
   query("order").optional({ values: "falsy" }).isIn(["asc", "desc"]).withMessage("Sort order must be asc or desc"),
   query("assignedTo").optional({ values: "falsy" }).custom((value) => value === "unassigned" || mongoose.isValidObjectId(value))
     .withMessage("Assignee filter is invalid"),
+  query("team").optional({ values: "falsy" }).custom((value) => value === "unassigned" || mongoose.isValidObjectId(value))
+    .withMessage("Team filter is invalid"),
   query("createdFrom").optional({ values: "falsy" }).isISO8601().withMessage("Start date must be a valid ISO date"),
   query("createdTo").optional({ values: "falsy" }).isISO8601().withMessage("End date must be a valid ISO date"),
 ];

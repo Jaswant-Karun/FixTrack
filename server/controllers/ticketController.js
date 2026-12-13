@@ -1,7 +1,9 @@
 const { Ticket } = require("../models/Ticket");
 const User = require("../models/User");
+const { Team } = require("../models/Team");
 const Comment = require("../models/Comment");
 const Activity = require("../models/Activity");
+const Notification = require("../models/Notification");
 const { sendSuccess, recordActivity } = require("../utils/responses");
 const {
   derivePriorityFromAssessment,
@@ -15,6 +17,7 @@ const {
   applyTicketSlaSync,
   evaluateSingleTicketRules,
 } = require("../services/slaService");
+const { getAgentTeamIds } = require("../services/teamService");
 
 const userId = (user) => user._id.toString();
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
@@ -23,15 +26,24 @@ async function loadAccessibleTicket(id, user) {
   const ticket = await Ticket.findById(id)
     .populate("createdBy", "name email role")
     .populate("assignedTo", "name email role")
+    .populate("team", "name categories assignmentStrategy leader")
     .populate("majorIncidentDeclaredBy", "name email")
     .populate("approvedBy", "name email")
     .populate("catalogItem", "title category approvalRequired estimatedFulfillment formFields")
     .populate("relatedIncidents", "ticketNumber title status severity priority");
   if (!ticket) throw httpError("Ticket not found", 404);
-  const isAllowed =
+  let isAllowed =
     user.role === "ADMIN" ||
     ticket.createdBy._id.toString() === userId(user) ||
     ticket.assignedTo?._id.toString() === userId(user);
+  if (!isAllowed && user.role === "AGENT" && ticket.team) {
+    isAllowed = Boolean(
+      await Team.exists({
+        _id: ticket.team._id || ticket.team,
+        $or: [{ members: user._id }, { leader: user._id }],
+      }),
+    );
+  }
   if (!isAllowed) throw httpError("Ticket not found", 404);
   return ticket;
 }
@@ -76,8 +88,13 @@ async function listTickets(req, res) {
   const page = Number(req.query.page) || 1;
   const limit = Number(req.query.limit) || 10;
   const filter = {};
-  if (req.user.role !== "ADMIN") {
+  if (req.user.role === "USER") {
     filter.$or = [{ createdBy: req.user._id }, { assignedTo: req.user._id }];
+  } else if (req.user.role === "AGENT") {
+    const teamIds = await getAgentTeamIds(req.user._id);
+    filter.$or = teamIds.length
+      ? [{ createdBy: req.user._id }, { assignedTo: req.user._id }, { team: { $in: teamIds } }]
+      : [{ createdBy: req.user._id }, { assignedTo: req.user._id }];
   }
   for (const field of ["type", "status", "category", "priority", "severity"]) {
     if (req.query[field]) filter[field] = req.query[field];
@@ -88,8 +105,11 @@ async function listTickets(req, res) {
   if (req.query.escalationLevel !== undefined && req.query.escalationLevel !== "") {
     filter.escalationLevel = Number(req.query.escalationLevel);
   }
-  if (req.query.assignedTo && req.user.role === "ADMIN") {
+  if (req.query.assignedTo && ["ADMIN", "AGENT"].includes(req.user.role)) {
     filter.assignedTo = req.query.assignedTo === "unassigned" ? null : req.query.assignedTo;
+  }
+  if (req.query.team && ["ADMIN", "AGENT"].includes(req.user.role)) {
+    filter.team = req.query.team === "unassigned" ? null : req.query.team;
   }
   if (req.query.createdFrom || req.query.createdTo) {
     filter.createdAt = {};
@@ -176,7 +196,8 @@ async function listTickets(req, res) {
         .skip(skip)
         .limit(limit)
         .populate("createdBy", "name email")
-        .populate("assignedTo", "name email");
+        .populate("assignedTo", "name email role")
+        .populate("team", "name");
 
   const [tickets, total, policyMap] = await Promise.all([
     ticketsPromise,
@@ -356,7 +377,20 @@ async function updateStatus(req, res) {
   const ticket = await Ticket.findById(req.params.id);
   if (!ticket) throw httpError("Ticket not found", 404);
   const nextStatus = req.body.status;
-  if (req.user.role !== "ADMIN") {
+  if (req.user.role === "AGENT") {
+    const isAssigned = ticket.assignedTo?.toString() === userId(req.user);
+    const isTeamMember =
+      ticket.team &&
+      Boolean(
+        await Team.exists({
+          _id: ticket.team,
+          $or: [{ members: req.user._id }, { leader: req.user._id }],
+        }),
+      );
+    if (!isAssigned && !isTeamMember) {
+      throw httpError("Agents may only update status on their assigned or team tickets", 403);
+    }
+  } else if (req.user.role !== "ADMIN") {
     if (
       nextStatus !== "Cancelled" ||
       ticket.createdBy.toString() !== userId(req.user) ||
@@ -391,7 +425,7 @@ async function updateStatus(req, res) {
   }
   await applyTicketSlaSync(ticket, {
     actor: req.user,
-    recordFirstResponse: req.user.role === "ADMIN" && nextStatus !== "Open",
+    recordFirstResponse: ["ADMIN", "AGENT"].includes(req.user.role) && nextStatus !== "Open",
     resume: isReopenTransition,
   });
   await recordActivity({
@@ -408,30 +442,123 @@ async function updateStatus(req, res) {
 async function assignTicket(req, res) {
   const ticket = await Ticket.findById(req.params.id);
   if (!ticket) throw httpError("Ticket not found", 404);
-  const assignedTo = req.body.assignedTo || null;
+  const hasAssignee = Object.prototype.hasOwnProperty.call(req.body, "assignedTo");
+  const hasTeam = Object.prototype.hasOwnProperty.call(req.body, "team");
+
+  const assignedTo = hasAssignee ? (req.body.assignedTo || null) : ticket.assignedTo;
+  const teamId = hasTeam ? (req.body.team || null) : ticket.team;
+
   const previousAssignee = ticket.assignedTo ? await User.findById(ticket.assignedTo) : null;
+  const previousTeam = ticket.team ? await Team.findById(ticket.team) : null;
+
   let assignee = null;
-  if (assignedTo) {
+  if (hasAssignee && assignedTo) {
     assignee = await User.findById(assignedTo);
     if (!assignee) throw httpError("Assignee account not found", 404);
-    if (assignee.role !== "ADMIN") throw httpError("Assignee must be an administrator", 422);
+    if (!["ADMIN", "AGENT"].includes(assignee.role)) {
+      throw httpError("Assignee must be a support agent or administrator", 422);
+    }
   }
-  const previousValue = previousAssignee?.name || "Unassigned";
-  const newValue = assignedTo?.toString() || "";
-  if ((ticket.assignedTo?.toString() || "") === newValue) return sendSuccess(res, { ticket });
-  ticket.assignedTo = assignedTo;
+
+  let targetTeam = null;
+  if (hasTeam && teamId) {
+    targetTeam = await Team.findById(teamId);
+    if (!targetTeam) throw httpError("Team not found", 404);
+  }
+
+  const assigneeChanged = hasAssignee && (ticket.assignedTo?.toString() || "") !== (assignedTo?.toString() || "");
+  const teamChanged = hasTeam && (ticket.team?.toString() || "") !== (teamId?.toString() || "");
+
+  if (!assigneeChanged && !teamChanged) {
+    await ticket.populate("assignedTo", "name email role");
+    await ticket.populate("team", "name categories assignmentStrategy");
+    const policy = await getPolicyForPriority(ticket.priority);
+    return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
+  }
+
+  if (assigneeChanged) ticket.assignedTo = assignedTo;
+  if (teamChanged) ticket.team = teamId;
+
   await applyTicketSlaSync(ticket, {
     actor: req.user,
-    recordFirstResponse: Boolean(assignedTo),
+    recordFirstResponse: Boolean(assigneeChanged && assignedTo),
   });
-  await recordActivity({
-    ticket: ticket._id,
-    performedBy: req.user._id,
-    action: "assigned",
-    previousValue,
-    newValue: assignee?.name || "Unassigned",
-  });
-  await ticket.populate("assignedTo", "name email");
+
+  if (teamChanged) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "team_assigned",
+      previousValue: previousTeam?.name || "Unassigned team",
+      newValue: targetTeam?.name || "Unassigned team",
+    });
+  }
+
+  if (assigneeChanged) {
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "assigned",
+      previousValue: previousAssignee?.name || "Unassigned",
+      newValue: assignee?.name || "Unassigned",
+    });
+
+    if (assignedTo && assignedTo.toString() !== req.user._id.toString()) {
+      await Notification.create({
+        recipient: assignedTo,
+        type: "ticket_assigned",
+        title: `Assigned: ${ticket.ticketNumber}`,
+        message: `${req.user.name} assigned "${ticket.title}" (${ticket.priority}) to you.`,
+        link: assignee.role === "ADMIN" ? `/admin/tickets/${ticket._id}` : `/agent/tickets/${ticket._id}`,
+      });
+    }
+
+    if (ticket.team && assignedTo) {
+      await Team.findByIdAndUpdate(ticket.team, { $set: { lastAssignedMember: assignedTo } });
+    }
+  }
+
+  await ticket.populate("assignedTo", "name email role");
+  await ticket.populate("team", "name categories assignmentStrategy");
+  const policy = await getPolicyForPriority(ticket.priority);
+  return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
+}
+
+async function claimTicket(req, res) {
+  const ticket = await Ticket.findById(req.params.id);
+  if (!ticket) throw httpError("Ticket not found", 404);
+  if (["Closed", "Cancelled"].includes(ticket.status)) {
+    throw httpError("Closed or cancelled tickets cannot be claimed", 409);
+  }
+  if (ticket.assignedTo && ticket.assignedTo.toString() !== userId(req.user)) {
+    throw httpError("Ticket is already assigned to another staff member", 409);
+  }
+  if (req.user.role === "AGENT") {
+    const isTeamMember =
+      ticket.team &&
+      Boolean(
+        await Team.exists({
+          _id: ticket.team,
+          $or: [{ members: req.user._id }, { leader: req.user._id }],
+        }),
+      );
+    if (!isTeamMember) {
+      throw httpError("Agents can only claim unassigned tickets belonging to their team", 403);
+    }
+  }
+  if (!ticket.assignedTo) {
+    ticket.assignedTo = req.user._id;
+    await applyTicketSlaSync(ticket, { actor: req.user, recordFirstResponse: true });
+    await recordActivity({
+      ticket: ticket._id,
+      performedBy: req.user._id,
+      action: "assigned",
+      previousValue: "Unassigned",
+      newValue: req.user.name,
+    });
+  }
+  await ticket.populate("assignedTo", "name email role");
+  await ticket.populate("team", "name categories assignmentStrategy");
   const policy = await getPolicyForPriority(ticket.priority);
   return sendSuccess(res, { ticket: attachSlaSnapshot(ticket, policy) });
 }
@@ -454,7 +581,7 @@ async function addComment(req, res) {
     author: req.user._id,
     content: req.body.content,
   });
-  if (req.user.role === "ADMIN" && !ticket.firstResponseAt) {
+  if (["ADMIN", "AGENT"].includes(req.user.role) && !ticket.firstResponseAt) {
     const rawTicket = await Ticket.findById(ticket._id);
     if (rawTicket) {
       await applyTicketSlaSync(rawTicket, { actor: req.user, recordFirstResponse: true });
@@ -785,6 +912,7 @@ module.exports = {
   cancelTicket,
   updateStatus,
   assignTicket,
+  claimTicket,
   listComments,
   addComment,
   listActivity,
