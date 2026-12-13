@@ -63,7 +63,6 @@ const workflow = [
 function ProductPreview() {
   return (
     <div className="relative mx-auto w-full max-w-2xl">
-      <div className="absolute -inset-5 rounded-[2rem] bg-lime-tint blur-2xl" aria-hidden="true" />
       <div className="relative overflow-hidden rounded-2xl border border-edge bg-surface shadow-panel">
         <div className="flex items-center justify-between border-b border-edge px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">
@@ -178,7 +177,6 @@ export default function LandingPage() {
 
       <main>
         <section className="relative isolate overflow-hidden border-b border-edge">
-          <div className="pointer-events-none absolute -right-36 -top-32 -z-10 h-[34rem] w-[34rem] rounded-full bg-lime-tint blur-3xl" />
           <div className="mx-auto grid max-w-[1600px] items-center gap-12 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16 lg:px-12 lg:py-28">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 rounded-full border border-edge bg-surface px-3 py-1.5 text-xs font-semibold text-muted">

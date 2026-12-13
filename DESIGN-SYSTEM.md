@@ -8,7 +8,7 @@
 | Token | Hex | Usage |
 | --- | --- | --- |
 | `--bg-canvas` (`surface.canvas`) | `#111418` | Primary Slate dark canvas background |
-| `--bg-card` (`surface.card`) | `#1C2127` | Cards, panels, drawers, tables, modals |
+| `--bg-surface` (`surface.card`) | `#1C2127` | Cards, panels, drawers, tables, modals |
 | `--bg-elevated` (`surface.elevated`) | `#232931` | Subtle hover rows, table headers, input backgrounds |
 | `--text-primary` (`ink.primary`) | `#ECEFF3` | Cloud primary text and headings |
 | `--text-secondary` (`ink.secondary`) | `#929BA6` | Secondary labels, timestamps, metadata |
@@ -36,7 +36,7 @@
 ```css
 :root {
   --bg-canvas: #111418;
-  --bg-card: #1C2127;
+  --bg-surface: #1C2127;
   --bg-elevated: #232931;
   --text-primary: #ECEFF3;
   --text-secondary: #929BA6;
@@ -51,14 +51,9 @@
 ```
 
 ### Tailwind Theme Tokens (`client/tailwind.config.js`)
-- `colors.canvas`: `#111418`
-- `colors.surface`: `#1C2127`
-- `colors.elevated`: `#232931`
-- `colors.cloud`: `#ECEFF3`
-- `colors.muted`: `#929BA6`
-- `colors.edge`: `#303841`
-- `colors.lime`: `{ DEFAULT: "#C6F432", hover: "#B4E31F", tint: "rgba(198, 244, 50, 0.12)" }`
-- `colors.semantic`: `{ success: "#35C98B", warning: "#F5B942", critical: "#FF626B", info: "#65A9FF" }`
+- `colors.canvas`, `colors.surface`, `colors.elevated`, `colors.cloud`, `colors.muted`, `colors.edge`, and `colors.lime` are backed by the CSS variables above.
+- `colors.semantic` exposes success, warning, critical, and informational states; legacy slate/brand/status utility aliases map to the same palette to keep existing screens consistent.
+- Shared chart colors are defined in `client/src/theme.js`; chart series and gridlines use the semantic and border tokens rather than per-page hex values.
 
 ## 3. Typography & Spacing
 
@@ -86,7 +81,7 @@
 ## 5. Two Distinct Product Experiences
 
 1. **Public Landing & Auth Experience (`/`, `/login`, `/register`)**:
-   - Dark `#111418` hero with crisp `#ECEFF3` headline, selective `#C6F432` primary CTA, interactive/genuine product architecture & live capability showcase, ITSM workflow diagram (Report → Triage & SLA → Collaborate & Resolve → Analyze & Improve), benefits, and clean footer.
+   - Dark `#111418` hero with crisp `#ECEFF3` headline, selective `#C6F432` primary CTA, clearly labeled illustrative product interface, live capability showcase, Report → Triage → Resolve → Improve workflow, and a clean footer.
    - Split-panel Login/Register screens on `#111418`/`#1C2127` surfaces with password visibility toggles and `#C6F432` focus rings.
 2. **Authenticated Workspace (`/app/*`, `/agent/*`, `/admin/*`)**:
    - **Member (`USER`)**: Dashboard, Report Incident, Service Catalog, My Requests, Knowledge Base, Notifications, Feedback, Settings/Profile.

@@ -57,11 +57,13 @@ FixTrack/
 ├── package.json
 ├── README.md
 ├── CODE0-LOG.md
+├── DESIGN-SYSTEM.md
 ├── SECURITY.md
 ├── TESTING.md
 ├── docs/
 │   ├── api.md
 │   ├── database-design.md
+│   ├── integration-audit.md
 │   └── deployment.md
 ├── screenshots/
 │   ├── landing.png
@@ -115,7 +117,7 @@ Full schema definitions, relationships, and indexes are documented in [docs/data
 
 ## 9. API documentation
 
-The API reference lists the route groups, permission boundaries, pagination, and error conventions: [docs/api.md](docs/api.md). All endpoints use the `/api` prefix. Authenticated browser calls use the `fixtrack_token` HttpOnly cookie; API clients may use a bearer token. Role checks and per-record access rules are enforced server-side.
+The API reference lists the route groups, permission boundaries, pagination, and error conventions: [docs/api.md](docs/api.md). All endpoints use the `/api` prefix. Authenticated browser calls use the `fixtrack_token` HttpOnly cookie; API clients may use a bearer token. Role checks and per-record access rules are enforced server-side. The completed module relationship and regression summary is in [docs/integration-audit.md](docs/integration-audit.md).
 
 ## 10. Local installation
 
