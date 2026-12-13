@@ -225,6 +225,7 @@ export function CreateIncidentPage() {
       <Card className="max-w-3xl p-5 sm:p-7">
         <TicketForm
           allowAssessment
+          enableAssetSelection
           showDuplicateSuggestions
           onSubmit={submit}
           submitting={submitting}

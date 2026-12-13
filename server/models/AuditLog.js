@@ -40,6 +40,7 @@ for (const operation of [
   "updateMany",
   "findOneAndUpdate",
   "replaceOne",
+  "findOneAndReplace",
   "deleteMany",
   "findOneAndDelete",
 ]) {
@@ -47,5 +48,6 @@ for (const operation of [
 }
 auditLogSchema.pre("deleteOne", { document: false, query: true }, rejectAuditLogMutation);
 auditLogSchema.pre("deleteOne", { document: true, query: false }, rejectAuditLogMutation);
+auditLogSchema.pre("bulkWrite", rejectAuditLogMutation);
 
 module.exports = mongoose.model("AuditLog", auditLogSchema);
