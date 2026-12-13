@@ -260,6 +260,6 @@ describe("advanced administrative reports", () => {
     expect(assetsResponse.text).toContain("\"'=ASSET-1\"");
     expect(assetsResponse.text).toContain("\"'=HYPERLINK(\"\"https://example.test\"\",\"\"open\"\")\"");
     expect(assetsResponse.text.split("\r\n").filter(Boolean)).toHaveLength(actualAssets + 1);
-    expect(feedbackResponse.text).toContain("\"'\t=1+1\"");
+    expect(feedbackResponse.text).toContain("\"'=1+1\"");
   });
 });
