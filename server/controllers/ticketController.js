@@ -297,7 +297,7 @@ async function assignTicket(req, res) {
 async function listComments(req, res) {
   await loadAccessibleTicket(req.params.id, req.user);
   const comments = await Comment.find({ ticket: req.params.id })
-    .sort({ createdAt: 1 })
+    .sort({ createdAt: 1, _id: 1 })
     .populate("author", "name role");
   return sendSuccess(res, { comments });
 }
@@ -325,7 +325,7 @@ async function addComment(req, res) {
 async function listActivity(req, res) {
   await loadAccessibleTicket(req.params.id, req.user);
   const activity = await Activity.find({ ticket: req.params.id })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .populate("performedBy", "name role");
   return sendSuccess(res, { activity });
 }

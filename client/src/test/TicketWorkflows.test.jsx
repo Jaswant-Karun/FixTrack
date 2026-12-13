@@ -395,4 +395,93 @@ describe("ticket and admin frontend workflows", () => {
     expect(screen.getByText("Registered users")).toBeInTheDocument();
     expect(screen.getByText("8")).toBeInTheDocument();
   });
+
+  it("persists comments and formatted activity timeline across page refresh", async () => {
+    const user = userEvent.setup();
+    const persistedComments = [];
+    const persistedActivity = [
+      {
+        _id: "a1",
+        action: "created",
+        previousValue: "",
+        newValue: "FT-PERSIST",
+        performedBy: memberUser,
+        createdAt: "2026-12-10T10:00:00.000Z",
+      },
+    ];
+
+    get.mockImplementation((url) => {
+      if (url === "/auth/me") return Promise.resolve({ data: { data: { user: memberUser } } });
+      if (url === "/tickets/t-p") {
+        return Promise.resolve({
+          data: {
+            data: {
+              ticket: {
+                _id: "t-p",
+                ticketNumber: "FT-PERSIST",
+                title: "VPN certificate expired",
+                description: "Cannot establish VPN tunnel after certificate rotation.",
+                category: "Network",
+                priority: "High",
+                status: "Open",
+                createdBy: memberUser,
+                createdAt: "2026-12-10T10:00:00.000Z",
+                updatedAt: "2026-12-10T10:00:00.000Z",
+              },
+            },
+          },
+        });
+      }
+      if (url === "/tickets/t-p/comments") return Promise.resolve({ data: { data: { comments: persistedComments } } });
+      if (url === "/tickets/t-p/activity") return Promise.resolve({ data: { data: { activity: persistedActivity } } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    post.mockImplementation((url, body) => {
+      if (url === "/tickets/t-p/comments") {
+        const created = {
+          _id: "c-new",
+          content: body.content,
+          author: memberUser,
+          createdAt: "2026-12-10T10:05:00.000Z",
+        };
+        persistedComments.push(created);
+        persistedActivity.unshift({
+          _id: "a2",
+          action: "commented",
+          previousValue: "",
+          newValue: "Added a comment",
+          performedBy: memberUser,
+          createdAt: "2026-12-10T10:05:00.000Z",
+        });
+        return Promise.resolve({ data: { data: { comment: created } } });
+      }
+      return Promise.reject(new Error(`Unexpected POST ${url}`));
+    });
+
+    const firstView = renderWithProviders(
+      <Routes>
+        <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { initialEntries: ["/app/tickets/t-p"] },
+    );
+
+    expect(await screen.findByText("Ticket created")).toBeInTheDocument();
+    expect(screen.getByText("FT-PERSIST")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Add a comment"), "Attached certificate serial number.");
+    await user.click(screen.getByRole("button", { name: /Send comment/i }));
+    expect(await screen.findByText("Attached certificate serial number.")).toBeInTheDocument();
+
+    firstView.unmount();
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { initialEntries: ["/app/tickets/t-p"] },
+    );
+
+    expect(await screen.findByText("Attached certificate serial number.")).toBeInTheDocument();
+    expect(screen.getByText("Comment added")).toBeInTheDocument();
+    expect(screen.getByText("Ticket created")).toBeInTheDocument();
+  });
 });

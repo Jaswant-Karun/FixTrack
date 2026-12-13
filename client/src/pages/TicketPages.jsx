@@ -12,6 +12,23 @@ const categories = ["Hardware", "Software", "Network", "Account Access", "Other"
 const priorities = ["Low", "Medium", "High", "Critical"];
 const statuses = ["Open", "In Progress", "Resolved", "Closed", "Cancelled"];
 
+const activityLabels = {
+  created: "Ticket created",
+  updated: "Ticket details updated",
+  priority_changed: "Priority updated",
+  status_changed: "Status changed",
+  assigned: "Ticket assigned",
+  resolved: "Ticket resolved",
+  commented: "Comment added",
+};
+
+function activitySummary(item) {
+  if (item.previousValue && item.newValue) {
+    return `${item.previousValue} → ${item.newValue}`;
+  }
+  return item.newValue || "";
+}
+
 export function TicketListPage({ admin = false }) {
   const [tickets, setTickets] = useState([]);
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
@@ -395,8 +412,8 @@ export function TicketDetailPage({ admin = false }) {
                   {index !== activity.length - 1 && <span className="absolute left-[7px] top-4 h-full w-px bg-slate-200" />}
                   <span className="relative mt-1 h-4 w-4 shrink-0 rounded-full border-4 border-brand-100 bg-brand-600" />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium capitalize text-slate-700">{item.action.replaceAll("_", " ")}</p>
-                    {item.previousValue && item.newValue && <p className="mt-1 text-xs text-slate-500">{item.previousValue} → {item.newValue}</p>}
+                    <p className="text-sm font-medium text-slate-700">{activityLabels[item.action] || item.action.replaceAll("_", " ")}</p>
+                    {activitySummary(item) && <p className="mt-1 text-xs text-slate-500">{activitySummary(item)}</p>}
                     <p className="mt-1 text-xs text-slate-400">{item.performedBy?.name || "System"} · {new Date(item.createdAt).toLocaleString()}</p>
                   </div>
                 </div>

@@ -522,4 +522,43 @@ describe("ticket workflows", () => {
     expect(promoteOwner.status).toBe(200);
     expect(promoteOwner.body.data.user.role).toBe("ADMIN");
   });
+
+  it("rejects empty comments and direct activity manipulation while ordering comments chronologically", async () => {
+    const owner = await createUser({ name: "Comment Author" });
+    const ownerCookie = (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email: owner.email, password: "correct-horse-battery" })
+    ).headers["set-cookie"];
+    const ticket = await createTicket(owner);
+
+    const blankComment = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie)
+      .send({ content: "   " });
+    const firstComment = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie)
+      .send({ content: "First update from user" });
+    const secondComment = await request(app)
+      .post(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", adminCookie)
+      .send({ content: "Support team is investigating" });
+    const comments = await request(app)
+      .get(`/api/tickets/${ticket.id}/comments`)
+      .set("Cookie", ownerCookie);
+    const editActivityAttempt = await request(app)
+      .put(`/api/tickets/${ticket.id}/activity`)
+      .set("Cookie", ownerCookie)
+      .send({ action: "resolved" });
+
+    expect(blankComment.status).toBe(422);
+    expect(firstComment.status).toBe(201);
+    expect(secondComment.status).toBe(201);
+    expect(comments.body.data.comments.map((c) => c.content)).toEqual([
+      "First update from user",
+      "Support team is investigating",
+    ]);
+    expect(editActivityAttempt.status).toBe(404);
+  });
 });
