@@ -18,7 +18,7 @@ The backend uses Vitest, Supertest, and `mongodb-memory-server`. The frontend us
 The complete suites and production build were run after the current integration and theme changes:
 
 - Backend: 14 test files, 74 tests passed.
-- Frontend: 14 test files, 45 tests passed.
+- Frontend: 15 test files, 50 tests passed.
 - Production build: passed.
 
 These are a point-in-time result; rerun the commands above after making changes.

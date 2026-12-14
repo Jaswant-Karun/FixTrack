@@ -184,7 +184,7 @@ npm run build    # Verifies the production Vite bundle
 ```
 
 - **Backend (`npm run test:server`)**: 74 tests passed across 14 files in the latest verification run, using Vitest, Supertest, and `mongodb-memory-server`.
-- **Frontend (`npm run test:client`)**: 45 tests passed across 14 files in the latest verification run, using Vitest and React Testing Library with an API mock.
+- **Frontend (`npm run test:client`)**: 50 tests passed across 15 files in the latest verification run, using Vitest and React Testing Library with an API mock.
 
 ## 15. Screenshots
 

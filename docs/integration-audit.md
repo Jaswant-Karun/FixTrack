@@ -35,7 +35,7 @@ Reviewed the Express route mounts, shared Mongoose references, service/controlle
 After the current UI/theme and integration changes:
 
 - Backend: `npm run test:server` — 14 files, 74 tests passed.
-- Frontend: `npm run test:client` — 14 files, 45 tests passed.
+- Frontend: `npm run test:client` — 15 files, 50 tests passed.
 - Production bundle: `npm run build` — passed.
 - Public landing page visual checks at 1920, 1440, 1024, 768, 390, and 360 px found no horizontal overflow; refreshed desktop/mobile captures are in `screenshots/`.
 
